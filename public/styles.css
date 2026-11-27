@@ -277,6 +277,35 @@ button:disabled {
     margin-top: 14px
 }
 
+.share-box {
+    margin-top: 14px;
+    padding: 15px;
+    background: #f5f8fd;
+    border: 1px solid var(--line);
+    border-radius: 12px
+}
+
+.share-box>strong {
+    display: block;
+    margin-bottom: 5px
+}
+
+.share-box .detail {
+    margin: 5px 0 10px
+}
+
+.share-box label {
+    margin: 10px 0 5px
+}
+
+.share-box .link-row {
+    margin: 0 0 10px
+}
+
+.share-box .link-row input {
+    min-width: 0
+}
+
 
 .activity-head {
     display: flex;
@@ -332,7 +361,6 @@ button:disabled {
     color: #b91c1c;
     border-color: #fecaca;
 }
-
 
 .actions {
     display: flex;

@@ -93,6 +93,19 @@ function getNetworkAddresses() {
     return [...new Set(addresses)];
 }
 
+// Generar nuevamente los enlaces usando la IP actual del equipo.
+// El token de la actividad no cambia al cerrar o reabrirla.
+function getActivityLinks(activity) {
+    const route = `/entrega/${activity.token}`;
+
+    return {
+        enlaceLocal: `http://localhost:${PORT}${route}`,
+        enlaces: getNetworkAddresses().map(ip =>
+            `http://${ip}:${PORT}${route}`
+        )
+    };
+}
+
 function getActivityFolder(activity) {
     const group = cleanName(activity.carpetaGrupo);
     const name = cleanName(activity.carpetaActividad);
@@ -167,7 +180,8 @@ app.get('/api/admin/actividades', requireLocal, (req, res) => {
         activa: activity.activa,
         fechaCreacion: activity.fechaCreacion,
         entregas: activity.entregas || [],
-        totalEntregas: (activity.entregas || []).length
+        totalEntregas: (activity.entregas || []).length,
+        ...getActivityLinks(activity)
     }));
 
     res.json(result);
@@ -280,7 +294,21 @@ app.get(
             });
         }
 
-        res.json(activity.entregas || []);
+        // Asignar número de versión por alumno, incluyendo entregas antiguas
+        // que todavía no tengan guardado explícitamente ese dato.
+        const versiones = new Map();
+        const entregas = (activity.entregas || []).map(entrega => {
+            const clave = cleanName(entrega.alumno || 'Sin_nombre').toLowerCase();
+            const siguiente = (versiones.get(clave) || 0) + 1;
+            versiones.set(clave, siguiente);
+
+            return {
+                ...entrega,
+                version: entrega.version || siguiente
+            };
+        });
+
+        res.json(entregas);
     }
 );
 
@@ -564,8 +592,14 @@ app.post(
                 recursive: true
             });
 
+            // Cada envío recibe un nombre único; nunca reemplaza una versión anterior.
+            const claveAlumno = cleanName(nombreAlumno).toLowerCase();
+            const version = (activity.entregas || []).filter(entrega =>
+                cleanName(entrega.alumno || 'Sin_nombre').toLowerCase() === claveAlumno
+            ).length + 1;
+
             const filename =
-                `${cleanName(nombreAlumno)}_${Date.now()}_` +
+                `${cleanName(nombreAlumno)}_v${version}_${Date.now()}_` +
                 `${crypto.randomBytes(3).toString('hex')}${extension}`;
 
             const filepath = path.join(folder, filename);
@@ -580,7 +614,8 @@ app.post(
                 alumno: nombreAlumno,
                 archivo: filename,
                 nombreOriginal: req.file.originalname,
-                fecha: new Date().toISOString()
+                fecha: new Date().toISOString(),
+                version
             });
 
             saveActivities(activities);
