@@ -1,8 +1,42 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AulaDrop | Nueva actividad</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head><body>
-<header class="topbar"><a class="brand" href="/">🎓 AulaDrop</a><span class="server-pill" data-server-status>● Comprobando servidor...</span></header><nav class="nav"><a href="/">🏠 Inicio</a><a class="active" href="/nueva-actividad.html">➕ Nueva actividad</a><a href="/actividades.html">📚 Actividades</a><a href="/sistema.html">⚙️ Sistema</a></nav>
-<main><section class="page-heading"><h1>Crear nueva actividad</h1><p>Registra el grupo y el nombre de la actividad. AulaDrop generará un enlace único para tus alumnos.</p></section>
-<section class="panel"><form id="formActividad"><label for="grupo">Grupo o semestre</label><input id="grupo" maxlength="80" placeholder="Ej. Bachillerato 1" required><label for="nombre">Nombre de la actividad</label><input id="nombre" maxlength="100" placeholder="Ej. Práctica de Word" required><button class="primary full" id="btnCrear">Crear actividad</button></form><div class="result" id="resultado"><h2>✓ Actividad creada</h2><p id="nombreCreado"></p><p class="muted">Comparte uno de estos enlaces con tus alumnos:</p><div id="enlaces"></div></div></section></main><footer>AulaDrop · Nueva actividad</footer>
-<script>
-const form=document.getElementById('formActividad'),btn=document.getElementById('btnCrear'),result=document.getElementById('resultado'),links=document.getElementById('enlaces');
-form.addEventListener('submit',async e=>{e.preventDefault();btn.disabled=true;btn.textContent='Creando actividad...';result.style.display='none';try{const grupo=document.getElementById('grupo').value.trim(),nombre=document.getElementById('nombre').value.trim();const r=await fetch('/api/actividades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grupo,nombre})});const d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo crear la actividad.');document.getElementById('nombreCreado').textContent=d.actividad+' · '+grupo;links.replaceChildren();const urls=d.enlaces?.length?d.enlaces:[d.enlaceLocal];urls.forEach((url,i)=>{const label=document.createElement('p');label.textContent=urls.length>1?'Dirección '+(i+1):'Enlace de entrega';const row=document.createElement('div');row.className='link-row';const input=document.createElement('input');input.value=url;input.readOnly=true;const copy=document.createElement('button');copy.className='success';copy.textContent='Copiar enlace';copy.onclick=async()=>{try{await navigator.clipboard.writeText(url)}catch{input.select();document.execCommand('copy')}showToast('Enlace copiado','Ya puedes compartirlo con tus alumnos.');copy.textContent='¡Copiado!'};row.append(input,copy);links.append(label,row)});result.style.display='block';form.reset();showToast('¡Actividad creada!','El enlace de entrega está listo para compartir.');}catch(err){showToast('No se pudo crear la actividad',err.message,'error',6000)}finally{btn.disabled=false;btn.textContent='Crear actividad'}});
-</script></body></html>
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AulaDrop | Nueva actividad</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/app.js"></script>
+</head>
+
+<body>
+    <header class="topbar"><a class="brand" href="/">🎓 AulaDrop</a><span class="server-pill" data-server-status>●
+            Comprobando servidor...</span></header>
+    <nav class="nav"><a href="/">🏠 Inicio</a><a class="active" href="/nueva-actividad.html">➕ Nueva actividad</a><a
+            href="/actividades.html">📚 Actividades</a><a href="/sistema.html">⚙️ Sistema</a></nav>
+    <main>
+        <section class="page-heading">
+            <h1>Crear nueva actividad</h1>
+            <p>Registra el grupo y el nombre de la actividad. AulaDrop generará un enlace único para tus alumnos.</p>
+        </section>
+        <section class="panel">
+            <form id="formActividad"><label for="grupo">Grupo o semestre</label><input id="grupo" maxlength="80"
+                    placeholder="Ej. Bachillerato 1" required><label for="nombre">Nombre de la actividad</label><input
+                    id="nombre" maxlength="100" placeholder="Ej. Práctica de Word" required><button class="primary full"
+                    id="btnCrear">Crear actividad</button></form>
+            <div class="result" id="resultado">
+                <h2>✓ Actividad creada</h2>
+                <p id="nombreCreado"></p>
+                <p class="muted">Comparte uno de estos enlaces con tus alumnos:</p>
+                <div id="enlaces"></div>
+            </div>
+        </section>
+    </main>
+    <footer>AulaDrop · Nueva actividad</footer>
+    <script>
+        const form = document.getElementById('formActividad'), btn = document.getElementById('btnCrear'), result = document.getElementById('resultado'), links = document.getElementById('enlaces');
+        form.addEventListener('submit', async e => { e.preventDefault(); btn.disabled = true; btn.textContent = 'Creando actividad...'; result.style.display = 'none'; try { const grupo = document.getElementById('grupo').value.trim(), nombre = document.getElementById('nombre').value.trim(); const r = await fetch('/api/actividades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grupo, nombre }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'No se pudo crear la actividad.'); document.getElementById('nombreCreado').textContent = d.actividad + ' · ' + grupo; links.replaceChildren(); const urls = d.enlaces?.length ? d.enlaces : [d.enlaceLocal]; urls.forEach((url, i) => { const label = document.createElement('p'); label.textContent = urls.length > 1 ? 'Dirección ' + (i + 1) : 'Enlace de entrega'; const row = document.createElement('div'); row.className = 'link-row'; const input = document.createElement('input'); input.value = url; input.readOnly = true; const copy = document.createElement('button'); copy.className = 'success'; copy.textContent = 'Copiar enlace'; copy.onclick = async () => { try { await navigator.clipboard.writeText(url) } catch { input.select(); document.execCommand('copy') } showToast('Enlace copiado', 'Ya puedes compartirlo con tus alumnos.'); copy.textContent = '¡Copiado!' }; row.append(input, copy); links.append(label, row) }); result.style.display = 'block'; form.reset(); showToast('¡Actividad creada!', 'El enlace de entrega está listo para compartir.'); } catch (err) { showToast('No se pudo crear la actividad', err.message, 'error', 6000) } finally { btn.disabled = false; btn.textContent = 'Crear actividad' } });
+    </script>
+</body>
+
+</html>
