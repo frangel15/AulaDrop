@@ -92,5 +92,22 @@
         "fecha": "2026-11-26T20:03:41.738Z"
       }
     ]
+  },
+  {
+    "token": "54febee2-905c-421f-b8f8-3c1f4d815bf5",
+    "grupo": "Primaria 6A",
+    "nombre": "Presentación lolos",
+    "carpetaGrupo": "Primaria_6A",
+    "carpetaActividad": "Presentacion_lolos",
+    "activa": true,
+    "fechaCreacion": "2026-11-27T17:40:53.176Z",
+    "entregas": [
+      {
+        "alumno": "Angel Francisco",
+        "archivo": "Angel_Francisco_1795801274226_a7ba22.pptx",
+        "nombreOriginal": "JOSA_LUNA_DE_ANDA_1795718968734_db8c9e.pptx",
+        "fecha": "2026-11-27T17:41:14.229Z"
+      }
+    ]
   }
 ]

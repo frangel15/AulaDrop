@@ -1,0 +1,14 @@
+# Dependencias
+node_modules/
+
+# Datos y entregas de AulaDrop
+storage/
+
+# Variables y secretos
+.env
+.env.*
+!.env.example
+
+# Archivos temporales
+*.log
+.DS_Store
