@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AulaDrop | Sistema</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/app.js"></script>
+</head>
+
+<body>
+    <header class="topbar"><a class="brand" href="/">🎓 AulaDrop</a><span class="server-pill" data-server-status>●
+            Comprobando servidor...</span></header>
+    <nav class="nav"><a href="/">🏠 Inicio</a><a href="/nueva-actividad.html">➕ Nueva actividad</a><a
+            href="/actividades.html">📚 Actividades</a><a class="active" href="/sistema.html">⚙️ Sistema</a></nav>
+    <main>
+        <section class="page-heading">
+            <h1>Información del sistema</h1>
+            <p>Detalles técnicos y recomendaciones para mantener AulaDrop funcionando correctamente.</p>
+        </section>
+        <section class="panel info-list">
+            <h2>Estado y configuración</h2>
+            <p><strong>Aplicación:</strong> AulaDrop</p>
+            <p><strong>Servidor:</strong> Node.js + Express</p>
+            <p><strong>Puerto:</strong> 3000</p>
+            <p><strong>Almacenamiento:</strong> carpeta <code>storage</code> dentro del proyecto</p>
+            <p><strong>Límite por archivo:</strong> 25 MB</p>
+            <p><strong>Red:</strong> los alumnos deben conectarse a la misma red local que la computadora del profesor.
+            </p><button class="primary"
+                onclick="setServerStatus();showToast('Comprobación solicitada','Se consultó el estado del servidor.')">Comprobar
+                servidor</button>
+        </section>
+        <section class="panel">
+            <h2>Recomendaciones</h2>
+            <p class="muted">Mantén abierta la ventana de PowerShell donde se ejecuta el servidor mientras los alumnos
+                entregan sus trabajos. Para administrar actividades, abre AulaDrop desde
+                <strong>http://localhost:3000</strong> en la computadora del profesor. Comparte con los alumnos el
+                enlace de red que se genera al crear cada actividad.</p>
+            <p class="muted">Realiza copias de seguridad periódicas de la carpeta <code>storage</code>, ya que ahí se
+                guardan los documentos recibidos y el registro de actividades.</p>
+        </section>
+    </main>
+    <footer>AulaDrop · Información del sistema</footer>
+</body>
+
+</html>

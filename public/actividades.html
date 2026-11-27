@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AulaDrop | Actividades</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/app.js"></script>
+</head>
+
+<body>
+    <header class="topbar"><a class="brand" href="/">🎓 AulaDrop</a><span class="server-pill" data-server-status>●
+            Comprobando servidor...</span></header>
+    <nav class="nav"><a href="/">🏠 Inicio</a><a href="/nueva-actividad.html">➕ Nueva actividad</a><a class="active"
+            href="/actividades.html">📚 Actividades</a><a href="/sistema.html">⚙️ Sistema</a></nav>
+    <main>
+        <section class="page-heading">
+            <h1>Mis actividades</h1>
+            <p>Consulta el historial, revisa los trabajos recibidos y administra la recepción de archivos.</p>
+        </section>
+        <div class="stats">
+            <div class="stat"><strong id="totalActividades">0</strong><span>Actividades creadas</span></div>
+            <div class="stat"><strong id="totalEntregas">0</strong><span>Trabajos recibidos</span></div>
+            <div class="stat"><strong id="totalAbiertas">0</strong><span>Actividades abiertas</span></div>
+        </div>
+        <section class="panel">
+            <div id="listaActividades">
+                <div class="empty">Cargando actividades...</div>
+            </div>
+        </section>
+    </main>
+    <footer>AulaDrop · Administración de entregas</footer>
+    <script>
+        const lista = document.getElementById('listaActividades');
+        function btn(text, cls, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn; return b }
+        async function cargarActividades() { try { const r = await fetch('/api/admin/actividades'); if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'No se pudieron consultar las actividades. Abre AulaDrop desde localhost en la computadora del profesor.') } const items = await r.json(); document.getElementById('totalActividades').textContent = items.length; document.getElementById('totalEntregas').textContent = items.reduce((n, x) => n + (x.totalEntregas || 0), 0); document.getElementById('totalAbiertas').textContent = items.filter(x => x.activa).length; lista.replaceChildren(); if (!items.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'Todavía no has creado actividades. Ve a “Nueva actividad” para comenzar.'; lista.append(empty); return } items.sort((a, b) => new Date(b.fechaCreacion) - new Date(a.fechaCreacion)); items.forEach(a => { const card = document.createElement('article'); card.className = 'activity'; const head = document.createElement('div'); head.className = 'activity-head'; const info = document.createElement('div'); const title = document.createElement('h3'); title.textContent = a.nombre; const group = document.createElement('div'); group.className = 'detail'; group.textContent = a.grupo; const date = document.createElement('div'); date.className = 'detail'; date.textContent = 'Creada: ' + new Date(a.fechaCreacion).toLocaleString('es-MX'); info.append(title, group, date); const badge = document.createElement('span'); badge.className = 'badge' + (a.activa ? '' : ' closed'); badge.textContent = a.activa ? 'Recibiendo trabajos' : 'Cerrada'; head.append(info, badge); const count = document.createElement('p'); count.className = 'detail'; count.textContent = '📥 ' + a.totalEntregas + ' trabajos recibidos'; const actions = document.createElement('div'); actions.className = 'actions'; const deliveries = document.createElement('div'); deliveries.className = 'deliveries'; actions.append(btn('Ver entregas', 'primary', () => consultarEntregas(a, deliveries)), btn(a.activa ? 'Cerrar actividad' : 'Abrir actividad', 'neutral', () => cambiarEstado(a)), btn('Descargar ZIP', 'success', () => descargarZIP(a))); if (!a.totalEntregas) actions.lastChild.disabled = true; actions.append(btn('Eliminar', 'danger', () => eliminarActividad(a))); card.append(head, count, actions, deliveries); lista.append(card) }) } catch (e) { lista.replaceChildren(); const p = document.createElement('p'); p.className = 'empty'; p.textContent = e.message; lista.append(p); showToast('No se pudieron cargar las actividades', e.message, 'error', 6000) } }
+        async function consultarEntregas(a, box) { if (box.style.display === 'block') { box.style.display = 'none'; return } box.style.display = 'block'; box.textContent = 'Cargando entregas...'; try { const r = await fetch(`/api/admin/actividades/${a.token}/entregas`), items = await r.json(); if (!r.ok) throw new Error(items.error || 'No se pudieron cargar las entregas.'); box.replaceChildren(); const h = document.createElement('h3'); h.textContent = 'Trabajos recibidos'; box.append(h); if (!items.length) { const p = document.createElement('p'); p.className = 'detail'; p.textContent = 'Todavía no se han recibido trabajos.'; box.append(p); return } items.forEach(x => { const row = document.createElement('div'); row.className = 'delivery'; const info = document.createElement('div'), student = document.createElement('strong'), file = document.createElement('small'), date = document.createElement('small'); student.textContent = x.alumno; file.textContent = x.nombreOriginal || x.archivo; date.textContent = new Date(x.fecha).toLocaleString('es-MX'); info.append(student, file, date); const link = document.createElement('a'); link.href = `/api/admin/actividades/${a.token}/archivo/${encodeURIComponent(x.archivo)}`; link.textContent = 'Descargar archivo'; link.style.color = 'var(--blue)'; link.style.fontWeight = '700'; link.style.textDecoration = 'none'; row.append(info, link); box.append(row) }) } catch (e) { box.textContent = e.message; showToast('Error al consultar entregas', e.message, 'error') } }
+        async function cambiarEstado(a) { const open = !a.activa; const yes = await askConfirm(open ? 'Abrir actividad' : 'Cerrar actividad', open ? 'Los alumnos podrán volver a enviar sus trabajos.' : 'Los alumnos ya no podrán enviar trabajos a esta actividad.', open ? 'Abrir actividad' : 'Cerrar actividad'); if (!yes) return; try { const r = await fetch(`/api/admin/actividades/${a.token}/estado`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activa: open }) }), d = await r.json(); if (!r.ok) throw new Error(d.error); showToast(open ? 'Actividad abierta' : 'Actividad cerrada', d.mensaje); cargarActividades() } catch (e) { showToast('No se pudo cambiar el estado', e.message, 'error') } }
+        function descargarZIP(a) { const link = document.createElement('a'); link.href = `/api/admin/actividades/${a.token}/zip`; link.download = a.nombre + '.zip'; document.body.append(link); link.click(); link.remove(); showToast('Descarga solicitada', 'Si hay entregas, el archivo ZIP comenzará a descargarse.') }
+        async function eliminarActividad(a) { const yes = await askConfirm('Eliminar actividad', `Se eliminarán “${a.nombre}” y sus ${a.totalEntregas} trabajos registrados. Esta acción no se puede deshacer.`, 'Eliminar definitivamente', true); if (!yes) return; try { const r = await fetch(`/api/admin/actividades/${a.token}`, { method: 'DELETE' }), d = await r.json(); if (!r.ok) throw new Error(d.error); showToast('Actividad eliminada', d.mensaje); cargarActividades() } catch (e) { showToast('No se pudo eliminar', e.message, 'error') } }
+        cargarActividades();
+    </script>
+</body>
+
+</html>
