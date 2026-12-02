@@ -1,169 +1,32 @@
 <!doctype html>
 <html lang="es">
-
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>AulaDrop | Entrega de trabajos</title>
-    <link rel="stylesheet" href="/styles.css">
-    <script defer src="/app.js"></script>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
-    <style>
-        body {
-            padding: 24px 14px
-        }
-
-        .student-wrap {
-            max-width: 560px;
-            margin: 34px auto
-        }
-
-        .student-card {
-            background: #fff;
-            border: 1px solid var(--line);
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: var(--shadow)
-        }
-
-        .student-title {
-            text-align: center;
-            margin: 0 0 8px
-        }
-
-        .student-sub {
-            text-align: center;
-            color: var(--muted);
-            margin: 0 0 26px
-        }
-
-        .activity-info {
-            background: #edf4ff;
-            border-radius: 13px;
-            padding: 16px;
-            margin-bottom: 22px
-        }
-
-        .activity-info strong {
-            font-size: 17px
-        }
-
-        .activity-info p {
-            margin: 6px 0 0;
-            color: var(--muted)
-        }
-
-        .send-btn {
-            width: 100%;
-            margin-top: 22px;
-            padding: 15px;
-            font-size: 16px
-        }
-
-        .notice {
-            display: none;
-            margin-top: 18px;
-            border-radius: 16px;
-            padding: 22px;
-            text-align: center
-        }
-
-        .notice.error {
-            background: #fff1f1;
-            border: 1px solid #f2c4c7;
-            color: #9f2835
-        }
-
-        .notice.success {
-            background: #effaf4;
-            border: 1px solid #b8e6ca;
-            color: #176c48
-        }
-
-        .notice-icon {
-            width: 76px;
-            height: 76px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: #d9f5e4;
-            font-size: 42px;
-            margin: 0 auto 14px
-        }
-
-        .notice h2 {
-            font-size: 25px;
-            margin: 0 0 8px
-        }
-
-        .notice p {
-            line-height: 1.55;
-            margin: 0
-        }
-
-        .file-received {
-            margin-top: 17px;
-            padding: 13px;
-            background: rgba(255, 255, 255, .8);
-            border-radius: 11px;
-            color: var(--ink);
-            font-weight: 700;
-            overflow-wrap: anywhere
-        }
-
-        .student-note {
-            font-size: 12px;
-            color: var(--muted);
-            line-height: 1.5;
-            margin-top: 14px
-        }
-
-        @media(max-width:500px) {
-            .student-card {
-                padding: 22px
-            }
-
-            .student-wrap {
-                margin: 12px auto
-            }
-
-            .notice h2 {
-                font-size: 22px
-            }
-        }
-    </style>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AulaDrop | Entrega de trabajos</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script>
+  <style>
+    body{padding:24px 14px}.student-wrap{max-width:560px;margin:34px auto}.student-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:30px;box-shadow:var(--shadow)}
+    .student-title{text-align:center;margin:0 0 8px}.student-sub{text-align:center;color:var(--muted);margin:0 0 26px}
+    .activity-info{background:#edf4ff;border-radius:13px;padding:16px;margin-bottom:22px}.activity-info strong{font-size:17px}.activity-info p{margin:6px 0 0;color:var(--muted)}
+    .send-btn{width:100%;margin-top:22px;padding:15px;font-size:16px}.notice{display:none;margin-top:18px;border-radius:16px;padding:22px;text-align:center}
+    .notice.error{background:#fff1f1;border:1px solid #f2c4c7;color:#9f2835}.notice.success{background:#effaf4;border:1px solid #b8e6ca;color:#176c48}
+    .notice-icon{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;background:#d9f5e4;font-size:42px;margin:0 auto 14px}
+    .notice h2{font-size:25px;margin:0 0 8px}.notice p{line-height:1.55;margin:0}.file-received{margin-top:17px;padding:13px;background:rgba(255,255,255,.8);border-radius:11px;color:var(--ink);font-weight:700;overflow-wrap:anywhere}
+    .student-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:14px}@media(max-width:500px){.student-card{padding:22px}.student-wrap{margin:12px auto}.notice h2{font-size:22px}}
+  </style>
 </head>
-
-<body>
-    <main class="student-wrap">
-        <section class="student-card">
-            <h1 class="student-title">🎓 AulaDrop</h1>
-            <p class="student-sub">Entrega de actividades escolares</p>
-            <section class="activity-info"><strong id="nombreActividad">Cargando actividad...</strong>
-                <p id="grupoActividad"></p>
-            </section>
-            <form id="formulario"><label for="nombre">Nombre completo</label><input type="text" id="nombre"
-                    maxlength="100" placeholder="Escribe tu nombre completo" required><label for="archivo">Selecciona tu
-                    trabajo</label><input type="file" id="archivo" required>
-                <p class="student-note">Tamaño máximo: 25 MB. Antes de enviar, revisa que hayas seleccionado el
-                    documento correcto.</p><button type="submit" class="primary send-btn" id="boton">Enviar mi
-                    trabajo</button>
-            </form>
-            <section id="aviso" class="notice" role="status" aria-live="polite">
-                <div class="notice-icon" id="avisoIcono">✓</div>
-                <h2 id="avisoTitulo"></h2>
-                <p id="avisoTexto"></p>
-                <div class="file-received" id="archivoRecibido" hidden></div>
-            </section>
-        </section>
-    </main>
-    <script>
-        const token = location.pathname.split('/').pop(), form = document.getElementById('formulario'), button = document.getElementById('boton'), notice = document.getElementById('aviso'); let active = false;
-        function showNotice(type, title, message, file = '') { notice.className = 'notice ' + type; notice.style.display = 'block'; document.getElementById('avisoIcono').textContent = type === 'success' ? '✓' : '!'; document.getElementById('avisoTitulo').textContent = title; document.getElementById('avisoTexto').textContent = message; const f = document.getElementById('archivoRecibido'); f.hidden = !file; f.textContent = file ? '📄 ' + file : '' }
-        async function cargar() { try { const r = await fetch(`/api/actividades/${token}`), d = await r.json(); if (!r.ok) throw new Error(d.error || 'No se encontró esta actividad.'); document.getElementById('nombreActividad').textContent = d.nombre; document.getElementById('grupoActividad').textContent = d.grupo; active = d.activa; if (!active) { form.style.display = 'none'; showNotice('error', 'Actividad cerrada', 'El profesor ya no está recibiendo trabajos para esta actividad.') } } catch (e) { document.getElementById('nombreActividad').textContent = 'Actividad no disponible'; form.style.display = 'none'; showNotice('error', 'No se pudo abrir la actividad', e.message) } }
-        form.addEventListener('submit', async e => { e.preventDefault(); if (!active) return; const name = document.getElementById('nombre').value.trim(), file = document.getElementById('archivo').files[0]; if (!name || !file) { showNotice('error', 'Faltan datos', 'Escribe tu nombre y selecciona el archivo que vas a entregar.'); return } const data = new FormData(); data.append('nombre', name); data.append('archivo', file); button.disabled = true; button.textContent = 'Enviando archivo...'; notice.style.display = 'none'; try { const r = await fetch(`/api/entregas/${token}`, { method: 'POST', body: data }), d = await r.json(); if (!r.ok) throw new Error(d.error || 'No se pudo enviar el archivo.'); form.style.display = 'none'; showNotice('success', '¡Entrega exitosa!', 'Tu trabajo se recibió correctamente. Ya puedes avisar a tu profesor que realizaste el envío.', file.name) } catch (err) { showNotice('error', 'No se pudo enviar tu trabajo', err.message); showToast('Error en la entrega', err.message, 'error', 6000) } finally { button.disabled = false; button.textContent = 'Enviar mi trabajo' } });
-        cargar();
-    </script>
-</body>
-
-</html>
+<body><main class="student-wrap"><section class="student-card">
+  <h1 class="student-title">🎓 AulaDrop</h1><p class="student-sub">Entrega de actividades escolares</p>
+  <section class="activity-info"><strong id="nombreActividad">Comprobando acceso...</strong><p id="grupoActividad"></p><p id="alumnoActual"></p></section>
+  <form id="formulario" hidden><label for="archivo">Selecciona tu trabajo</label><input type="file" id="archivo" required>
+    <p class="student-note">Tamaño máximo: 25 MB. Tu entrega quedará registrada con el nombre de tu cuenta.</p>
+    <button type="submit" class="primary send-btn" id="boton">Enviar mi trabajo</button></form>
+  <section id="aviso" class="notice" role="status" aria-live="polite"><div class="notice-icon" id="avisoIcono">✓</div><h2 id="avisoTitulo"></h2><p id="avisoTexto"></p><div class="file-received" id="archivoRecibido" hidden></div></section>
+</section></main>
+<script>
+const token=location.pathname.split('/').pop(),form=document.getElementById('formulario'),button=document.getElementById('boton'),notice=document.getElementById('aviso');let active=false;
+function showNotice(type,title,message,file=''){notice.className='notice '+type;notice.style.display='block';document.getElementById('avisoIcono').textContent=type==='success'?'✓':'!';document.getElementById('avisoTitulo').textContent=title;document.getElementById('avisoTexto').textContent=message;const f=document.getElementById('archivoRecibido');f.hidden=!file;f.textContent=file?'📄 '+file:''}
+async function json(url){const r=await fetch(url),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'No se pudo cargar la información.');return d}
+async function cargar(){try{const account=await json('/api/auth/status');if(!account.authenticated){location.href='/acceso.html';return}if(account.user.role!=='student'){location.href='/profesor.html';return}if(account.user.status!=='approved'){location.href='/acceso.html';return}const activity=await json('/api/actividades/'+token);document.getElementById('nombreActividad').textContent=activity.nombre;document.getElementById('grupoActividad').textContent='Grupo: '+activity.grupo;document.getElementById('alumnoActual').textContent='Entregando como: '+account.user.name;if(account.user.group.trim().toLowerCase()!==String(activity.grupo).trim().toLowerCase()){showNotice('error','Actividad de otro grupo','Esta actividad no corresponde a tu grupo. Regresa a Mis actividades.');return}active=activity.activa;if(!active){showNotice('error','Actividad cerrada','El profesor ya no está recibiendo trabajos para esta actividad.');return}form.hidden=false}catch(e){document.getElementById('nombreActividad').textContent='Actividad no disponible';showNotice('error','No se pudo abrir la actividad',e.message)}}
+form.addEventListener('submit',async e=>{e.preventDefault();if(!active)return;const file=document.getElementById('archivo').files[0];if(!file){showNotice('error','Selecciona un archivo','Elige el documento que vas a entregar.');return}const data=new FormData();data.append('archivo',file);button.disabled=true;button.textContent='Enviando archivo...';notice.style.display='none';try{const r=await fetch('/api/entregas/'+token,{method:'POST',body:data}),d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo enviar el archivo.');form.hidden=true;showNotice('success','¡Entrega exitosa!','Tu trabajo se recibió correctamente. Ya puedes avisar a tu profesor que realizaste el envío.',file.name)}catch(err){showNotice('error','No se pudo enviar tu trabajo',err.message);showToast('Error en la entrega',err.message,'error',6000)}finally{button.disabled=false;button.textContent='Enviar mi trabajo'}});
+cargar();
+</script></body></html>
