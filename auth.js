@@ -1,0 +1,304 @@
+const express = require('express');
+const session = require('express-session');
+const Database = require('better-sqlite3');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { promisify } = require('util');
+
+const scrypt = promisify(crypto.scrypt);
+const router = express.Router();
+const storage = path.join(__dirname, 'storage');
+fs.mkdirSync(storage, { recursive: true });
+const db = new Database(path.join(storage, 'auladrop.sqlite'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec([
+'CREATE TABLE IF NOT EXISTS teachers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);',
+'CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT "", active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);',
+'CREATE TABLE IF NOT EXISTS invite_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL REFERENCES groups(id), code_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, max_uses INTEGER, uses INTEGER NOT NULL DEFAULT 0);',
+'CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL REFERENCES groups(id), name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT "pending" CHECK(status IN ("pending","approved","rejected","suspended")), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);',
+'CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL);',
+'CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);',
+'CREATE INDEX IF NOT EXISTS idx_students_group ON students(group_id);',
+'CREATE INDEX IF NOT EXISTS idx_invite_group ON invite_codes(group_id);'
+].join('\n'));
+
+const sessionStore = new session.Store();
+sessionStore.get = (sid, cb) => {
+  try {
+    const row = db.prepare('SELECT data, expires FROM sessions WHERE sid = ?').get(sid);
+    if (!row || row.expires <= Date.now()) {
+      db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
+      return cb(null, null);
+    }
+    cb(null, JSON.parse(row.data));
+  } catch (error) { cb(error); }
+};
+sessionStore.set = (sid, value, cb) => {
+  try {
+    const expires = value.cookie && value.cookie.expires ? new Date(value.cookie.expires).getTime() : Date.now() + 604800000;
+    db.prepare('INSERT OR REPLACE INTO sessions (sid, expires, data) VALUES (?, ?, ?)').run(sid, expires, JSON.stringify(value));
+    if (cb) cb(null);
+  } catch (error) { if (cb) cb(error); }
+};
+sessionStore.destroy = (sid, cb) => {
+  try { db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid); if (cb) cb(null); }
+  catch (error) { if (cb) cb(error); }
+};
+sessionStore.touch = (sid, value, cb) => {
+  try {
+    const expires = value.cookie && value.cookie.expires ? new Date(value.cookie.expires).getTime() : Date.now() + 604800000;
+    db.prepare('UPDATE sessions SET expires = ? WHERE sid = ?').run(expires, sid);
+    if (cb) cb(null);
+  } catch (error) { if (cb) cb(error); }
+};
+db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
+
+const sessionMiddleware = session({
+  name: 'auladrop.sid',
+  secret: process.env.SESSION_SECRET || crypto.randomBytes(48).toString('hex'),
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 604800000 }
+});
+
+function isLocalRequest(req) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+}
+function requireTeacher(req, res, next) {
+  if (!req.session.user || req.session.user.role !== 'teacher') return res.status(401).json({ error: 'Inicia sesión como profesor para continuar.' });
+  next();
+}
+function requireStudent(req, res, next) {
+  if (!req.session.user || req.session.user.role !== 'student' || req.session.user.status !== 'approved') return res.status(401).json({ error: 'Necesitas una cuenta de alumno aprobada para continuar.' });
+  next();
+}
+function cleanEmail(value) { return typeof value === 'string' ? value.trim().toLowerCase() : ''; }
+function validEmail(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 190; }
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const key = await scrypt(password, salt, 64);
+  return 'scrypt$' + salt.toString('hex') + '$' + Buffer.from(key).toString('hex');
+}
+async function verifyPassword(password, encoded) {
+  try {
+    const parts = encoded.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const salt = Buffer.from(parts[1], 'hex');
+    const expected = Buffer.from(parts[2], 'hex');
+    const actual = Buffer.from(await scrypt(password, salt, expected.length));
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+function publicUser(user) {
+  return { id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, group: user.group || null };
+}
+function setSession(req, user) {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate(error => {
+      if (error) return reject(error);
+      req.session.user = user;
+      req.session.save(saveError => saveError ? reject(saveError) : resolve());
+    });
+  });
+}
+
+router.get('/api/auth/status', (req, res) => {
+  const teacherExists = !!db.prepare('SELECT id FROM teachers LIMIT 1').get();
+  res.json({ teacherConfigured: teacherExists, authenticated: !!req.session.user, user: req.session.user ? publicUser(req.session.user) : null });
+});
+
+router.post('/api/auth/setup', async (req, res) => {
+  if (!isLocalRequest(req)) return res.status(403).json({ error: 'La configuración inicial solo se permite desde la computadora del servidor.' });
+  if (db.prepare('SELECT id FROM teachers LIMIT 1').get()) return res.status(409).json({ error: 'El profesor ya está configurado. Inicia sesión.' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = cleanEmail(req.body.email);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (name.length < 2 || name.length > 100 || !validEmail(email) || password.length < 10 || password.length > 200) {
+    return res.status(400).json({ error: 'Revisa los datos. La contraseña debe tener al menos 10 caracteres.' });
+  }
+  try {
+    const passwordHash = await hashPassword(password);
+    const info = db.prepare('INSERT INTO teachers (name,email,password_hash,created_at) VALUES (?,?,?,?)').run(name, email, passwordHash, new Date().toISOString());
+    const user = { id: Number(info.lastInsertRowid), name, email, role: 'teacher', status: 'approved' };
+    await setSession(req, user);
+    res.status(201).json({ mensaje: 'Cuenta de profesor creada.', user: publicUser(user) });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ese correo ya está registrado.' });
+    console.error(error);
+    res.status(500).json({ error: 'No se pudo configurar la cuenta del profesor.' });
+  }
+});
+
+router.post('/api/auth/login', async (req, res) => {
+  const email = cleanEmail(req.body.email);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!validEmail(email) || !password || password.length > 200) return res.status(400).json({ error: 'Escribe un correo y contraseña válidos.' });
+  try {
+    const teacher = db.prepare('SELECT id,name,email,password_hash FROM teachers WHERE email = ?').get(email);
+    if (teacher && await verifyPassword(password, teacher.password_hash)) {
+      const user = { id: teacher.id, name: teacher.name, email: teacher.email, role: 'teacher', status: 'approved' };
+      await setSession(req, user);
+      return res.json({ user: publicUser(user) });
+    }
+    const student = db.prepare('SELECT s.id,s.name,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
+    if (student && await verifyPassword(password, student.password_hash)) {
+      if (student.status !== 'approved') {
+        const message = student.status === 'pending' ? 'Tu solicitud está pendiente de aprobación del profesor.' : student.status === 'rejected' ? 'Tu solicitud no fue aprobada. Contacta al profesor.' : 'Tu cuenta está suspendida. Contacta al profesor.';
+        return res.status(403).json({ error: message, status: student.status });
+      }
+      const user = { id: student.id, name: student.name, email: student.email, role: 'student', status: student.status, group: student.group_name };
+      await setSession(req, user);
+      return res.json({ user: publicUser(user) });
+    }
+    res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'No se pudo iniciar sesión.' });
+  }
+});
+
+router.post('/api/auth/register', async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = cleanEmail(req.body.email);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const code = typeof req.body.inviteCode === 'string' ? req.body.inviteCode.trim().toUpperCase().replace(/\s/g, '') : '';
+  if (name.length < 2 || name.length > 100 || !validEmail(email) || password.length < 10 || password.length > 200 || !/^[A-Z0-9-]{8,32}$/.test(code)) {
+    return res.status(400).json({ error: 'Revisa tu nombre, correo, contraseña (mínimo 10 caracteres) y código de invitación.' });
+  }
+  try {
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const invitation = db.prepare('SELECT i.id,i.group_id,i.expires_at,i.revoked_at,i.max_uses,i.uses,g.name AS group_name,g.active FROM invite_codes i JOIN groups g ON g.id=i.group_id WHERE i.code_hash = ?').get(codeHash);
+    if (!invitation || invitation.revoked_at || !invitation.active || (invitation.expires_at && Date.parse(invitation.expires_at) <= Date.now()) || (invitation.max_uses !== null && invitation.uses >= invitation.max_uses)) {
+      return res.status(400).json({ error: 'El código no es válido, expiró o fue revocado.' });
+    }
+    if (db.prepare('SELECT id FROM students WHERE email = ?').get(email) || db.prepare('SELECT id FROM teachers WHERE email = ?').get(email)) return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
+    const passwordHash = await hashPassword(password);
+    const now = new Date().toISOString();
+    const create = db.transaction(() => {
+      const result = db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "pending", ?, ?)').run(invitation.group_id, name, email, passwordHash, now, now);
+      db.prepare('UPDATE invite_codes SET uses = uses + 1 WHERE id = ?').run(invitation.id);
+      return Number(result.lastInsertRowid);
+    });
+    create();
+    res.status(201).json({ mensaje: 'Solicitud enviada. Podrás iniciar sesión cuando el profesor apruebe tu cuenta.' });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
+    console.error(error);
+    res.status(500).json({ error: 'No se pudo enviar la solicitud.' });
+  }
+});
+
+router.post('/api/auth/logout', (req, res) => {
+  req.session.destroy(error => {
+    if (error) return res.status(500).json({ error: 'No se pudo cerrar la sesión.' });
+    res.clearCookie('auladrop.sid');
+    res.json({ mensaje: 'Sesión cerrada.' });
+  });
+});
+
+router.get('/api/teacher/groups', requireTeacher, (req, res) => {
+  const groups = db.prepare('SELECT g.id,g.name,g.description,g.active,g.created_at,(SELECT COUNT(*) FROM students s WHERE s.group_id=g.id) AS students,(SELECT COUNT(*) FROM invite_codes i WHERE i.group_id=g.id AND i.revoked_at IS NULL) AS active_codes FROM groups g ORDER BY g.name COLLATE NOCASE').all();
+  res.json(groups);
+});
+router.post('/api/teacher/groups', requireTeacher, (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+  if (name.length < 2 || name.length > 80 || description.length > 250) return res.status(400).json({ error: 'Nombre o descripción no válidos.' });
+  try {
+    const result = db.prepare('INSERT INTO groups (name,description,created_at) VALUES (?,?,?)').run(name, description, new Date().toISOString());
+    res.status(201).json({ id: Number(result.lastInsertRowid), name, description, active: 1 });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe un grupo con ese nombre.' });
+    res.status(500).json({ error: 'No se pudo crear el grupo.' });
+  }
+});
+router.patch('/api/teacher/groups/:id', requireTeacher, (req, res) => {
+  const id = Number(req.params.id);
+  const group = db.prepare('SELECT * FROM groups WHERE id=?').get(id);
+  if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : group.name;
+  const description = typeof req.body.description === 'string' ? req.body.description.trim() : group.description;
+  const active = typeof req.body.active === 'boolean' ? (req.body.active ? 1 : 0) : group.active;
+  if (name.length < 2 || name.length > 80 || description.length > 250) return res.status(400).json({ error: 'Datos del grupo no válidos.' });
+  try {
+    db.prepare('UPDATE groups SET name=?,description=?,active=? WHERE id=?').run(name, description, active, id);
+    res.json({ mensaje: 'Grupo actualizado.' });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe un grupo con ese nombre.' });
+    res.status(500).json({ error: 'No se pudo actualizar el grupo.' });
+  }
+});
+router.post('/api/teacher/groups/:id/invitations', requireTeacher, (req, res) => {
+  const groupId = Number(req.params.id);
+  const group = db.prepare('SELECT id,active FROM groups WHERE id=?').get(groupId);
+  if (!group || !group.active) return res.status(404).json({ error: 'Grupo no encontrado o inactivo.' });
+  const maxUses = req.body.maxUses === null || req.body.maxUses === undefined || req.body.maxUses === '' ? null : Number(req.body.maxUses);
+  const expiresDays = req.body.expiresDays === null || req.body.expiresDays === undefined || req.body.expiresDays === '' ? null : Number(req.body.expiresDays);
+  if ((maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 500)) || (expiresDays !== null && (!Number.isInteger(expiresDays) || expiresDays < 1 || expiresDays > 365))) return res.status(400).json({ error: 'Límite de usos o vigencia no válidos.' });
+  const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  const expiresAt = expiresDays === null ? null : new Date(Date.now() + expiresDays * 86400000).toISOString();
+  const result = db.prepare('INSERT INTO invite_codes (group_id,code_hash,created_at,expires_at,max_uses) VALUES (?,?,?,?,?)').run(groupId, codeHash, new Date().toISOString(), expiresAt, maxUses);
+  res.status(201).json({ id: Number(result.lastInsertRowid), code, expiresAt, maxUses, warning: 'Copia el código ahora. Por seguridad no se almacena en texto visible.' });
+});
+router.get('/api/teacher/invitations', requireTeacher, (req, res) => {
+  res.json(db.prepare('SELECT i.id,i.group_id,g.name AS group_name,i.created_at,i.expires_at,i.revoked_at,i.max_uses,i.uses FROM invite_codes i JOIN groups g ON g.id=i.group_id ORDER BY i.created_at DESC').all());
+});
+router.patch('/api/teacher/invitations/:id/revoke', requireTeacher, (req, res) => {
+  const result = db.prepare('UPDATE invite_codes SET revoked_at=? WHERE id=? AND revoked_at IS NULL').run(new Date().toISOString(), Number(req.params.id));
+  if (!result.changes) return res.status(404).json({ error: 'Código no encontrado o ya revocado.' });
+  res.json({ mensaje: 'Código revocado.' });
+});
+router.get('/api/teacher/students', requireTeacher, (req, res) => {
+  const status = ['pending','approved','rejected','suspended'].includes(req.query.status) ? req.query.status : null;
+  const query = 'SELECT s.id,s.name,s.email,s.status,s.created_at,s.updated_at,g.name AS group_name,s.group_id FROM students s JOIN groups g ON g.id=s.group_id';
+  const rows = status ? db.prepare(query + ' WHERE s.status=? ORDER BY s.created_at DESC').all(status) : db.prepare(query + ' ORDER BY s.created_at DESC').all();
+  res.json(rows);
+});
+router.patch('/api/teacher/students/:id', requireTeacher, (req, res) => {
+  const id = Number(req.params.id);
+  const student = db.prepare('SELECT * FROM students WHERE id=?').get(id);
+  if (!student) return res.status(404).json({ error: 'Alumno no encontrado.' });
+  const status = ['pending','approved','rejected','suspended'].includes(req.body.status) ? req.body.status : student.status;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : student.name;
+  const groupId = req.body.groupId === undefined ? student.group_id : Number(req.body.groupId);
+  if (name.length < 2 || name.length > 100 || !Number.isInteger(groupId) || !db.prepare('SELECT id FROM groups WHERE id=?').get(groupId)) return res.status(400).json({ error: 'Datos del alumno no válidos.' });
+  db.prepare('UPDATE students SET name=?,group_id=?,status=?,updated_at=? WHERE id=?').run(name, groupId, status, new Date().toISOString(), id);
+  res.json({ mensaje: 'Alumno actualizado.' });
+});
+router.delete('/api/teacher/students/:id', requireTeacher, (req, res) => {
+  const result = db.prepare('DELETE FROM students WHERE id=?').run(Number(req.params.id));
+  if (!result.changes) return res.status(404).json({ error: 'Alumno no encontrado.' });
+  res.json({ mensaje: 'Cuenta de alumno eliminada.' });
+});
+router.post('/api/teacher/students', requireTeacher, async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const email = cleanEmail(req.body.email);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const groupId = Number(req.body.groupId);
+  if (name.length < 2 || name.length > 100 || !validEmail(email) || password.length < 10 || password.length > 200 || !db.prepare('SELECT id FROM groups WHERE id=? AND active=1').get(groupId)) return res.status(400).json({ error: 'Revisa nombre, correo, contraseña y grupo.' });
+  try {
+    const passwordHash = await hashPassword(password);
+    const now = new Date().toISOString();
+    const result = db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "approved", ?, ?)').run(groupId, name, email, passwordHash, now, now);
+    res.status(201).json({ id: Number(result.lastInsertRowid), mensaje: 'Alumno creado y aprobado.' });
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
+    res.status(500).json({ error: 'No se pudo crear el alumno.' });
+  }
+});
+router.get('/api/student/activities', requireStudent, (req, res) => {
+  let activities = [];
+  try { activities = JSON.parse(fs.readFileSync(path.join(storage, 'actividades.json'), 'utf8')); } catch {}
+  const group = req.session.user.group;
+  const result = activities.filter(item => item.activa && String(item.grupo).trim().toLowerCase() === String(group).trim().toLowerCase())
+    .map(item => ({ token: item.token, nombre: item.nombre, grupo: item.grupo, fechaCreacion: item.fechaCreacion }));
+  res.json(result);
+});
+router.get('/api/student/me', requireStudent, (req, res) => res.json({ user: publicUser(req.session.user) }));
+
+module.exports = { router, sessionMiddleware, requireTeacher, requireStudent };
