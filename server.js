@@ -56,25 +56,6 @@ function cleanName(value) {
         .slice(0, 60) || 'Sin_nombre';
 }
 
-function isLocalRequest(req) {
-    const ip = req.socket.remoteAddress;
-
-    return [
-        '127.0.0.1',
-        '::1',
-        '::ffff:127.0.0.1'
-    ].includes(ip);
-}
-
-function requireTeacher(req, res, next) {
-    if (!isLocalRequest(req)) {
-        return res.status(403).json({
-            error: 'Acceso exclusivo para el profesor desde la computadora del servidor.'
-        });
-    }
-
-    next();
-}
 
 function getNetworkAddresses() {
     const interfaces = os.networkInterfaces();
