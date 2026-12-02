@@ -537,3 +537,5 @@ footer {
         padding: 18px
     }
 }
+select { width:100%; padding:13px 14px; border:1px solid #d7deea; border-radius:10px; font-size:15px; background:#fff; color:var(--ink); }
+select:focus { outline:3px solid rgba(40,105,216,.13); border-color:var(--blue); }
