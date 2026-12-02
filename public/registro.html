@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AulaDrop | Registro de alumno</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head>
+<body><header class="topbar"><a class="brand" href="/">🎓 AulaDrop</a><span class="server-pill">Registro de alumno</span></header>
+<main style="max-width:560px"><section class="page-heading"><h1>Solicitar acceso</h1><p>Completa tus datos y escribe el código que te compartió tu profesor.</p></section><section class="panel"><form id="registerForm">
+<label for="name">Nombre completo</label><input id="name" maxlength="100" autocomplete="name" required>
+<label for="email">Correo electrónico</label><input id="email" type="email" maxlength="190" autocomplete="email" required>
+<label for="inviteCode">Código de invitación del grupo</label><input id="inviteCode" maxlength="32" autocomplete="off" placeholder="Ej. 7F2A91C4B8D0" required>
+<label for="password">Contraseña (mínimo 10 caracteres)</label><input id="password" type="password" minlength="10" maxlength="200" autocomplete="new-password" required>
+<label for="confirmPassword">Confirmar contraseña</label><input id="confirmPassword" type="password" minlength="10" maxlength="200" autocomplete="new-password" required>
+<button class="primary full" id="submitButton">Enviar solicitud</button></form><p id="message" class="muted" role="status"></p><p class="muted">Después de enviar la solicitud, el profesor deberá aprobar tu cuenta antes de que puedas entrar. <a href="/acceso.html">Volver al acceso</a>.</p></section></main>
+<script>
+document.getElementById('registerForm').addEventListener('submit',async e=>{e.preventDefault();const m=document.getElementById('message'),b=document.getElementById('submitButton');if(password.value!==confirmPassword.value){m.textContent='Las contraseñas no coinciden.';return}b.disabled=true;b.textContent='Enviando...';try{const r=await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value,email:email.value,password:password.value,inviteCode:inviteCode.value})}),d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo enviar la solicitud.');document.getElementById('registerForm').reset();m.textContent=d.mensaje;b.textContent='Solicitud enviada'}catch(err){m.textContent=err.message;b.disabled=false;b.textContent='Enviar solicitud'}});
+</script></body></html>
