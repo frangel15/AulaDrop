@@ -576,7 +576,8 @@ app.post(
 
             // Cada envío recibe un nombre único; nunca reemplaza una versión anterior.
             const version = (activity.entregas || []).filter(entrega =>
-                Number(entrega.alumnoId) === Number(alumnoId)
+                Number(entrega.alumnoId) === Number(alumnoId) ||
+                (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(nombreAlumno).toLowerCase())
             ).length + 1;
 
             const filename =
