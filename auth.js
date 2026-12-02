@@ -71,7 +71,7 @@ function attachSessionMethods(req, res, sid, data) {
     try {
       if (req.sessionID) db.prepare('DELETE FROM sessions WHERE sid=?').run(req.sessionID);
       req.sessionID = crypto.randomBytes(32).toString('hex');
-      for (const key of Object.keys(req.session)) delete req.session[key];
+      for (const key of Object.keys(req.session)) { if (!['regenerate', 'save', 'destroy'].includes(key)) delete req.session[key]; }
       setSessionCookie(res, req.sessionID);
       callback && callback(null);
     } catch (error) { callback && callback(error); }
