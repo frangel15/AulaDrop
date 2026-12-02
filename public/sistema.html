@@ -23,9 +23,9 @@
         <section class="panel info-list">
             <h2>Estado y configuración</h2>
             <p><strong>Aplicación:</strong> AulaDrop</p>
-            <p><strong>Servidor:</strong> Node.js + Express</p>
+            <p><strong>Servidor:</strong> Node.js 22.13 o posterior + Express</p>
             <p><strong>Puerto:</strong> 3000</p>
-            <p><strong>Almacenamiento:</strong> carpeta <code>storage</code> dentro del proyecto</p>
+            <p><strong>Almacenamiento:</strong> carpeta <code>storage</code> (actividades, entregas, base SQLite y sesiones)</p>
             <p><strong>Límite por archivo:</strong> 25 MB</p>
             <p><strong>Red:</strong> los alumnos deben conectarse a la misma red local que la computadora del profesor.
             </p><button class="primary"
@@ -38,7 +38,7 @@
                 entregan sus trabajos. Para administrar actividades, abre AulaDrop desde
                 <strong>http://localhost:3000</strong> en la computadora del profesor. Comparte con los alumnos el
                 enlace de red que se genera al crear cada actividad.</p>
-            <p class="muted">Realiza copias de seguridad periódicas de la carpeta <code>storage</code>, ya que ahí se
+            <p class="muted">Realiza copias de seguridad periódicas de toda la carpeta <code>storage</code>, ya que ahí se
                 guardan los documentos recibidos y el registro de actividades.</p>
         </section>
     </main>
