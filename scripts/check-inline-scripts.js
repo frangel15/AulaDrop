@@ -10,10 +10,22 @@ let failed = false;
 try {
   for (const filename of fs.readdirSync(publicDir).filter(name => name.endsWith('.html'))) {
     const source = fs.readFileSync(path.join(publicDir, filename), 'utf8');
-    const inlineScripts = [...source.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
-    inlineScripts.forEach((match, index) => {
-      const tempFile = path.join(tempDir, filename.replace(/[^a-z0-9.-]/gi, '_') + '-' + index + '.js');
-      fs.writeFileSync(tempFile, match[1], 'utf8');
+    const inlineScripts = [];
+    let cursor = 0;
+    while (true) {
+      const start = source.indexOf('<script', cursor);
+      if (start === -1) break;
+      const openEnd = source.indexOf('>', start);
+      if (openEnd === -1) break;
+      const openingTag = source.slice(start, openEnd + 1);
+      const close = source.indexOf('</script>', openEnd + 1);
+      if (close === -1) break;
+      if (!openingTag.includes('src=')) inlineScripts.push(source.slice(openEnd + 1, close));
+      cursor = close + 9;
+    }
+    inlineScripts.forEach((code, index) => {
+      const tempFile = path.join(tempDir, filename + '-' + index + '.js');
+      fs.writeFileSync(tempFile, code, 'utf8');
       const result = spawnSync(process.execPath, ['--check', tempFile], { encoding: 'utf8' });
       if (result.status !== 0) {
         failed = true;
