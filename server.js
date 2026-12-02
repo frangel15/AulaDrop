@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const archiver = require('archiver');
+const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } = require('./auth');
 
 const app = express();
 const PORT = 3000;
@@ -65,7 +66,7 @@ function isLocalRequest(req) {
     ].includes(ip);
 }
 
-function requireLocal(req, res, next) {
+function requireTeacher(req, res, next) {
     if (!isLocalRequest(req)) {
         return res.status(403).json({
             error: 'Acceso exclusivo para el profesor desde la computadora del servidor.'
@@ -152,6 +153,8 @@ const upload = multer({
 // ======================================
 
 app.use(express.json());
+app.use(sessionMiddleware);
+app.use(authRouter);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ======================================
@@ -170,7 +173,7 @@ app.get('/api/status', (req, res) => {
 // ======================================
 
 // Consultar todas las actividades
-app.get('/api/admin/actividades', requireLocal, (req, res) => {
+app.get('/api/admin/actividades', requireTeacher, (req, res) => {
     const activities = loadActivities();
 
     const result = activities.map(activity => ({
@@ -188,7 +191,7 @@ app.get('/api/admin/actividades', requireLocal, (req, res) => {
 });
 
 // Crear actividad
-app.post('/api/actividades', requireLocal, (req, res) => {
+app.post('/api/actividades', requireTeacher, (req, res) => {
     const { grupo, nombre } = req.body;
 
     if (
@@ -240,7 +243,7 @@ app.post('/api/actividades', requireLocal, (req, res) => {
 
 app.patch(
     '/api/admin/actividades/:token/estado',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const { activa } = req.body;
@@ -281,7 +284,7 @@ app.patch(
 
 app.get(
     '/api/admin/actividades/:token/entregas',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -315,7 +318,7 @@ app.get(
 // Descargar un archivo individual
 app.get(
     '/api/admin/actividades/:token/archivo/:archivo',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -361,7 +364,7 @@ app.get(
 
 app.get(
     '/api/admin/actividades/:token/zip',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -435,7 +438,7 @@ app.get(
 
 app.delete(
     '/api/admin/actividades/:token',
-    requireLocal,
+    requireTeacher,
     async (req, res) => {
 
         try {
@@ -539,6 +542,7 @@ app.get('/api/actividades/:token', (req, res) => {
 
 app.post(
     '/api/entregas/:token',
+    requireStudent,
     upload.single('archivo'),
     async (req, res) => {
 
@@ -563,17 +567,14 @@ app.post(
                 });
             }
 
-            const nombreAlumno =
-                typeof req.body.nombre === 'string'
-                    ? req.body.nombre.trim()
-                    : '';
+            const nombreAlumno = req.session.user.name;
+            const alumnoId = req.session.user.id;
+            const grupoAlumno = String(req.session.user.group || '').trim().toLowerCase();
+            const grupoActividad = String(activity.grupo || '').trim().toLowerCase();
 
-            if (
-                !nombreAlumno ||
-                nombreAlumno.length > 100
-            ) {
-                return res.status(400).json({
-                    error: 'Escribe un nombre válido.'
+            if (!grupoAlumno || grupoAlumno !== grupoActividad) {
+                return res.status(403).json({
+                    error: 'Esta actividad no pertenece a tu grupo.'
                 });
             }
 
@@ -593,9 +594,8 @@ app.post(
             });
 
             // Cada envío recibe un nombre único; nunca reemplaza una versión anterior.
-            const claveAlumno = cleanName(nombreAlumno).toLowerCase();
             const version = (activity.entregas || []).filter(entrega =>
-                cleanName(entrega.alumno || 'Sin_nombre').toLowerCase() === claveAlumno
+                Number(entrega.alumnoId) === Number(alumnoId)
             ).length + 1;
 
             const filename =
@@ -612,6 +612,7 @@ app.post(
 
             activities[index].entregas.push({
                 alumno: nombreAlumno,
+                alumnoId,
                 archivo: filename,
                 nombreOriginal: req.file.originalname,
                 fecha: new Date().toISOString(),
