@@ -1,6 +1,6 @@
 const express = require('express');
 const session = require('express-session');
-const Database = require('better-sqlite3');
+const { DatabaseSync } = require('node:sqlite');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -10,9 +10,8 @@ const scrypt = promisify(crypto.scrypt);
 const router = express.Router();
 const storage = path.join(__dirname, 'storage');
 fs.mkdirSync(storage, { recursive: true });
-const db = new Database(path.join(storage, 'auladrop.sqlite'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+const db = new DatabaseSync(path.join(storage, 'auladrop.sqlite'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 db.exec([
 'CREATE TABLE IF NOT EXISTS teachers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);',
@@ -178,12 +177,20 @@ router.post('/api/auth/register', async (req, res) => {
     if (db.prepare('SELECT id FROM students WHERE email = ?').get(email) || db.prepare('SELECT id FROM teachers WHERE email = ?').get(email)) return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
     const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
-    const create = db.transaction(() => {
-      const result = db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "pending", ?, ?)').run(invitation.group_id, name, email, passwordHash, now, now);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const current = db.prepare('SELECT uses,max_uses,expires_at,revoked_at FROM invite_codes WHERE id=?').get(invitation.id);
+      if (!current || current.revoked_at || (current.expires_at && Date.parse(current.expires_at) <= Date.now()) || (current.max_uses !== null && current.uses >= current.max_uses)) {
+        db.exec('ROLLBACK');
+        return res.status(400).json({ error: 'El código ya no está disponible.' });
+      }
+      db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "pending", ?, ?)').run(invitation.group_id, name, email, passwordHash, now, now);
       db.prepare('UPDATE invite_codes SET uses = uses + 1 WHERE id = ?').run(invitation.id);
-      return Number(result.lastInsertRowid);
-    });
-    create();
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
     res.status(201).json({ mensaje: 'Solicitud enviada. Podrás iniciar sesión cuando el profesor apruebe tu cuenta.' });
   } catch (error) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
