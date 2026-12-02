@@ -368,6 +368,7 @@ router.post('/api/teacher/students', requireTeacher, async (req, res) => {
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const groupId = Number(req.body.groupId);
   if (name.length < 2 || name.length > 100 || !validEmail(email) || password.length < 10 || password.length > 200 || !db.prepare('SELECT id FROM groups WHERE id=? AND active=1').get(groupId)) return res.status(400).json({ error: 'Revisa nombre, correo, contraseña y grupo.' });
+  if (db.prepare('SELECT id FROM teachers WHERE email=?').get(email)) return res.status(409).json({ error: 'Ese correo ya está asociado a la cuenta del profesor.' });
   try {
     const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
