@@ -14,9 +14,9 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 db.exec([
 'CREATE TABLE IF NOT EXISTS teachers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);',
-'CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT "", active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);',
+"CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);",
 'CREATE TABLE IF NOT EXISTS invite_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL REFERENCES groups(id), code_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, max_uses INTEGER, uses INTEGER NOT NULL DEFAULT 0);',
-'CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL REFERENCES groups(id), name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT "pending" CHECK(status IN ("pending","approved","rejected","suspended")), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);',
+"CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL REFERENCES groups(id), name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);",
 'CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL);',
 'CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);',
 'CREATE INDEX IF NOT EXISTS idx_students_group ON students(group_id);',
@@ -260,7 +260,7 @@ router.post('/api/auth/register', async (req, res) => {
         db.exec('ROLLBACK');
         return res.status(400).json({ error: 'El código ya no está disponible.' });
       }
-      db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "pending", ?, ?)').run(invitation.group_id, name, email, passwordHash, now, now);
+      db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(invitation.group_id, name, email, passwordHash, 'pending', now, now);
       db.prepare('UPDATE invite_codes SET uses = uses + 1 WHERE id = ?').run(invitation.id);
       db.exec('COMMIT');
     } catch (error) {
@@ -367,7 +367,7 @@ router.post('/api/teacher/students', requireTeacher, async (req, res) => {
   try {
     const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
-    const result = db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?, "approved", ?, ?)').run(groupId, name, email, passwordHash, now, now);
+    const result = db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(groupId, name, email, passwordHash, 'approved', now, now);
     res.status(201).json({ id: Number(result.lastInsertRowid), mensaje: 'Alumno creado y aprobado.' });
   } catch (error) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
