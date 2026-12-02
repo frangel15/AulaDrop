@@ -322,7 +322,7 @@ router.post('/api/teacher/groups/:id/invitations', requireTeacher, (req, res) =>
   const maxUses = req.body.maxUses === null || req.body.maxUses === undefined || req.body.maxUses === '' ? null : Number(req.body.maxUses);
   const expiresDays = req.body.expiresDays === null || req.body.expiresDays === undefined || req.body.expiresDays === '' ? null : Number(req.body.expiresDays);
   if ((maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 500)) || (expiresDays !== null && (!Number.isInteger(expiresDays) || expiresDays < 1 || expiresDays > 365))) return res.status(400).json({ error: 'Límite de usos o vigencia no válidos.' });
-  const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+  const code = crypto.randomBytes(16).toString('hex').toUpperCase();
   const codeHash = crypto.createHash('sha256').update(code).digest('hex');
   const expiresAt = expiresDays === null ? null : new Date(Date.now() + expiresDays * 86400000).toISOString();
   const result = db.prepare('INSERT INTO invite_codes (group_id,code_hash,created_at,expires_at,max_uses) VALUES (?,?,?,?,?)').run(groupId, codeHash, new Date().toISOString(), expiresAt, maxUses);
@@ -342,15 +342,19 @@ router.get('/api/teacher/students', requireTeacher, (req, res) => {
   const rows = status ? db.prepare(query + ' WHERE s.status=? ORDER BY s.created_at DESC').all(status) : db.prepare(query + ' ORDER BY s.created_at DESC').all();
   res.json(rows);
 });
-router.patch('/api/teacher/students/:id', requireTeacher, (req, res) => {
+router.patch('/api/teacher/students/:id', requireTeacher, async (req, res) => {
   const id = Number(req.params.id);
   const student = db.prepare('SELECT * FROM students WHERE id=?').get(id);
   if (!student) return res.status(404).json({ error: 'Alumno no encontrado.' });
   const status = ['pending','approved','rejected','suspended'].includes(req.body.status) ? req.body.status : student.status;
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : student.name;
   const groupId = req.body.groupId === undefined ? student.group_id : Number(req.body.groupId);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
   if (name.length < 2 || name.length > 100 || !Number.isInteger(groupId) || !db.prepare('SELECT id FROM groups WHERE id=?').get(groupId)) return res.status(400).json({ error: 'Datos del alumno no válidos.' });
-  db.prepare('UPDATE students SET name=?,group_id=?,status=?,updated_at=? WHERE id=?').run(name, groupId, status, new Date().toISOString(), id);
+  if (password && (password.length < 10 || password.length > 200)) return res.status(400).json({ error: 'La nueva contraseña debe tener entre 10 y 200 caracteres.' });
+  const passwordHash = password ? await hashPassword(password) : student.password_hash;
+  db.prepare('UPDATE students SET name=?,group_id=?,status=?,password_hash=?,updated_at=? WHERE id=?')
+    .run(name, groupId, status, passwordHash, new Date().toISOString(), id);
   res.json({ mensaje: 'Alumno actualizado.' });
 });
 router.delete('/api/teacher/students/:id', requireTeacher, (req, res) => {
