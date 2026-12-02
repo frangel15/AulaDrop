@@ -5,6 +5,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const storage = path.join(root, 'storage');
 const base = 'http://127.0.0.1:3000';
+fs.rmSync(storage, { recursive: true, force: true });
 const server = spawn(process.execPath, [path.join(root, 'server.js')], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverOutput = '';
 server.stdout.on('data', chunk => { serverOutput += chunk.toString(); });
@@ -41,7 +42,6 @@ async function waitForServer() {
 }
 
 (async () => {
-  fs.rmSync(storage, { recursive: true, force: true });
   try {
     await waitForServer();
 
