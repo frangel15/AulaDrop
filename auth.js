@@ -1,5 +1,4 @@
 const express = require('express');
-const session = require('express-session');
 const { DatabaseSync } = require('node:sqlite');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -40,52 +39,97 @@ if (fs.existsSync(legacyActivitiesPath)) {
   }
 }
 
-const sessionStore = new session.Store();
-sessionStore.get = (sid, cb) => {
-  try {
-    const row = db.prepare('SELECT data, expires FROM sessions WHERE sid = ?').get(sid);
-    if (!row || row.expires <= Date.now()) {
-      db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
-      return cb(null, null);
-    }
-    cb(null, JSON.parse(row.data));
-  } catch (error) { cb(error); }
-};
-sessionStore.set = (sid, value, cb) => {
-  try {
-    const expires = value.cookie && value.cookie.expires ? new Date(value.cookie.expires).getTime() : Date.now() + 604800000;
-    db.prepare('INSERT OR REPLACE INTO sessions (sid, expires, data) VALUES (?, ?, ?)').run(sid, expires, JSON.stringify(value));
-    if (cb) cb(null);
-  } catch (error) { if (cb) cb(error); }
-};
-sessionStore.destroy = (sid, cb) => {
-  try { db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid); if (cb) cb(null); }
-  catch (error) { if (cb) cb(error); }
-};
-sessionStore.touch = (sid, value, cb) => {
-  try {
-    const expires = value.cookie && value.cookie.expires ? new Date(value.cookie.expires).getTime() : Date.now() + 604800000;
-    db.prepare('UPDATE sessions SET expires = ? WHERE sid = ?').run(expires, sid);
-    if (cb) cb(null);
-  } catch (error) { if (cb) cb(error); }
-};
+const secretPath = path.join(storage, '.session-secret');
+let sessionSecret;
+if (fs.existsSync(secretPath)) {
+  sessionSecret = fs.readFileSync(secretPath, 'utf8').trim();
+} else {
+  sessionSecret = crypto.randomBytes(48).toString('hex');
+  fs.writeFileSync(secretPath, sessionSecret, { mode: 0o600, flag: 'wx' });
+}
 db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
 
-const sessionMiddleware = session({
-  name: 'auladrop.sid',
-  secret: process.env.SESSION_SECRET || (() => {
-    const secretPath = path.join(storage, '.session-secret');
-    if (fs.existsSync(secretPath)) return fs.readFileSync(secretPath, 'utf8').trim();
-    const secret = crypto.randomBytes(48).toString('hex');
-    fs.writeFileSync(secretPath, secret, { mode: 0o600, flag: 'wx' });
-    return secret;
-  })(),
-  store: sessionStore,
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 604800000 }
-});
-
+function signSessionId(sid) {
+  return crypto.createHmac('sha256', sessionSecret).update(sid).digest('base64url');
+}
+function setSessionCookie(res, sid) {
+  const value = sid + '.' + signSessionId(sid);
+  const parts = ['auladrop.sid=' + encodeURIComponent(value), 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=604800'];
+  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(res) {
+  const parts = ['auladrop.sid=', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  if (process.env.NODE_ENV === 'production') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function attachSessionMethods(req, res, sid, data) {
+  const sessionData = data && typeof data === 'object' ? data : {};
+  req.sessionID = sid || null;
+  req.session = sessionData;
+  req.session.regenerate = callback => {
+    try {
+      if (req.sessionID) db.prepare('DELETE FROM sessions WHERE sid=?').run(req.sessionID);
+      req.sessionID = crypto.randomBytes(32).toString('hex');
+      for (const key of Object.keys(req.session)) delete req.session[key];
+      setSessionCookie(res, req.sessionID);
+      callback && callback(null);
+    } catch (error) { callback && callback(error); }
+  };
+  req.session.save = callback => {
+    try {
+      if (!req.sessionID) req.sessionID = crypto.randomBytes(32).toString('hex');
+      const expires = Date.now() + 604800000;
+      const serializable = {};
+      for (const [key, value] of Object.entries(req.session)) {
+        if (typeof value !== 'function') serializable[key] = value;
+      }
+      db.prepare('INSERT OR REPLACE INTO sessions (sid,expires,data) VALUES (?,?,?)')
+        .run(req.sessionID, expires, JSON.stringify(serializable));
+      setSessionCookie(res, req.sessionID);
+      callback && callback(null);
+    } catch (error) { callback && callback(error); }
+  };
+  req.session.destroy = callback => {
+    try {
+      if (req.sessionID) db.prepare('DELETE FROM sessions WHERE sid=?').run(req.sessionID);
+      req.sessionID = null;
+      for (const key of Object.keys(req.session)) delete req.session[key];
+      clearSessionCookie(res);
+      callback && callback(null);
+    } catch (error) { callback && callback(error); }
+  };
+}
+const sessionMiddleware = (req, res, next) => {
+  try {
+    const cookieHeader = req.headers.cookie || '';
+    const rawCookie = cookieHeader.split(';').map(v => v.trim()).find(v => v.startsWith('auladrop.sid='));
+    let sid = null;
+    let data = {};
+    if (rawCookie) {
+      const token = decodeURIComponent(rawCookie.slice('auladrop.sid='.length));
+      const separator = token.lastIndexOf('.');
+      if (separator > 0) {
+        const candidate = token.slice(0, separator);
+        const signature = token.slice(separator + 1);
+        const expected = signSessionId(candidate);
+        const suppliedBuffer = Buffer.from(signature);
+        const expectedBuffer = Buffer.from(expected);
+        if (suppliedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+          const row = db.prepare('SELECT data,expires FROM sessions WHERE sid=?').get(candidate);
+          if (row && row.expires > Date.now()) {
+            sid = candidate;
+            data = JSON.parse(row.data);
+          } else if (row) {
+            db.prepare('DELETE FROM sessions WHERE sid=?').run(candidate);
+          }
+        }
+      }
+    }
+    attachSessionMethods(req, res, sid, data);
+    next();
+  } catch (error) { next(error); }
+};
 function isLocalRequest(req) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 }
@@ -97,8 +141,8 @@ function requireStudent(req, res, next) {
   if (!req.session.user || req.session.user.role !== 'student') {
     return res.status(401).json({ error: 'Inicia sesión con tu cuenta de alumno.' });
   }
-  const current = db.prepare('SELECT s.id,s.name,s.email,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.id=?').get(req.session.user.id);
-  if (!current || current.status !== 'approved') {
+  const current = db.prepare('SELECT s.id,s.name,s.email,s.status,g.name AS group_name,g.active AS group_active FROM students s JOIN groups g ON g.id=s.group_id WHERE s.id=?').get(req.session.user.id);
+  if (!current || current.status !== 'approved' || !current.group_active) {
     return res.status(403).json({ error: 'Tu cuenta no está aprobada o fue suspendida. Contacta al profesor.' });
   }
   req.session.user.name = current.name;
