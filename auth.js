@@ -24,6 +24,22 @@ db.exec([
 'CREATE INDEX IF NOT EXISTS idx_invite_group ON invite_codes(group_id);'
 ].join('\n'));
 
+
+const legacyActivitiesPath = path.join(storage, 'actividades.json');
+if (fs.existsSync(legacyActivitiesPath)) {
+  try {
+    const legacyActivities = JSON.parse(fs.readFileSync(legacyActivitiesPath, 'utf8'));
+    const insertGroup = db.prepare('INSERT OR IGNORE INTO groups (name,description,created_at) VALUES (?, ?, ?)');
+    const now = new Date().toISOString();
+    for (const activity of legacyActivities) {
+      const groupName = typeof activity.grupo === 'string' ? activity.grupo.trim() : '';
+      if (groupName) insertGroup.run(groupName, 'Grupo importado de las actividades existentes', now);
+    }
+  } catch (error) {
+    console.error('No se pudieron importar los grupos existentes:', error.message);
+  }
+}
+
 const sessionStore = new session.Store();
 sessionStore.get = (sid, cb) => {
   try {
@@ -57,7 +73,13 @@ db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
 
 const sessionMiddleware = session({
   name: 'auladrop.sid',
-  secret: process.env.SESSION_SECRET || crypto.randomBytes(48).toString('hex'),
+  secret: process.env.SESSION_SECRET || (() => {
+    const secretPath = path.join(storage, '.session-secret');
+    if (fs.existsSync(secretPath)) return fs.readFileSync(secretPath, 'utf8').trim();
+    const secret = crypto.randomBytes(48).toString('hex');
+    fs.writeFileSync(secretPath, secret, { mode: 0o600, flag: 'wx' });
+    return secret;
+  })(),
   store: sessionStore,
   resave: false,
   saveUninitialized: false,
@@ -72,7 +94,17 @@ function requireTeacher(req, res, next) {
   next();
 }
 function requireStudent(req, res, next) {
-  if (!req.session.user || req.session.user.role !== 'student' || req.session.user.status !== 'approved') return res.status(401).json({ error: 'Necesitas una cuenta de alumno aprobada para continuar.' });
+  if (!req.session.user || req.session.user.role !== 'student') {
+    return res.status(401).json({ error: 'Inicia sesión con tu cuenta de alumno.' });
+  }
+  const current = db.prepare('SELECT s.id,s.name,s.email,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.id=?').get(req.session.user.id);
+  if (!current || current.status !== 'approved') {
+    return res.status(403).json({ error: 'Tu cuenta no está aprobada o fue suspendida. Contacta al profesor.' });
+  }
+  req.session.user.name = current.name;
+  req.session.user.email = current.email;
+  req.session.user.status = current.status;
+  req.session.user.group = current.group_name;
   next();
 }
 function cleanEmail(value) { return typeof value === 'string' ? value.trim().toLowerCase() : ''; }
