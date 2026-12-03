@@ -20,7 +20,7 @@ db.exec([
 'CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL);',
 'CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);',
 'CREATE INDEX IF NOT EXISTS idx_students_group ON students(group_id);',
-'CREATE INDEX IF NOT EXISTS idx_invite_group ON invite_codes(group_id);'
+'CREATE INDEX IF NOT EXISTS idx_invite_group ON invite_codes(group_id);',
 'CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, group_id INTEGER NOT NULL REFERENCES groups(id), attendance_date TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'present\',\'late\',\'absent\')), source TEXT NOT NULL DEFAULT \'auto\' CHECK(source IN (\'auto\',\'manual\')), marked_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(student_id,attendance_date));'
 'CREATE INDEX IF NOT EXISTS idx_attendance_group_date ON attendance(group_id,attendance_date);'
 ].join('\n'));
