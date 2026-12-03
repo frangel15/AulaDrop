@@ -175,7 +175,10 @@ function mexicoDate() {
 }
 function markLoginAttendance(studentId, groupId) {
   const now = new Date().toISOString();
-  db.prepare("INSERT OR IGNORE INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) VALUES (?,?,?,'present','auto',?,?)").run(studentId, groupId, mexicoDate(), now, now);
+  // El inicio de sesión convierte una ausencia automática en presente.
+  // Nunca sobrescribe una corrección manual del profesor.
+  db.prepare("INSERT INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) VALUES (?,?,?,'present','auto',?,?) ON CONFLICT(student_id,attendance_date) DO UPDATE SET status='present',source='auto',marked_at=excluded.marked_at,updated_at=excluded.updated_at WHERE attendance.source='auto'")
+    .run(studentId, groupId, mexicoDate(), now, now);
 }
 function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, group: user.group || null };
@@ -404,14 +407,57 @@ router.get('/api/student/activities', requireStudent, (req, res) => {
 });
 router.get('/api/student/me', requireStudent, (req, res) => res.json({ user: publicUser(req.session.user) }));
 
+function validAttendanceDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const d = new Date(value + 'T12:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0,10) === value;
+}
+function isSchoolDay(value) {
+  const day = new Date(value + 'T12:00:00Z').getUTCDay();
+  return day !== 0 && day !== 6;
+}
+function seedAutomaticAbsences(groupId, startDate, endDate) {
+  const today = mexicoDate();
+  const end = endDate > today ? today : endDate;
+  if (startDate > end) return;
+  const students = db.prepare("SELECT id FROM students WHERE group_id=? AND status='approved'").all(groupId);
+  const insert = db.prepare("INSERT OR IGNORE INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) VALUES (?,?,?,'absent','auto',?,?)");
+  const now = new Date().toISOString();
+  for (let cursor = new Date(startDate + 'T12:00:00Z'); cursor <= new Date(end + 'T12:00:00Z'); cursor.setUTCDate(cursor.getUTCDate()+1)) {
+    const date = cursor.toISOString().slice(0,10);
+    if (!isSchoolDay(date)) continue;
+    for (const student of students) insert.run(student.id, groupId, date, now, now);
+  }
+}
 router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
   const groupId = Number(req.query.groupId);
   const date = typeof req.query.date === 'string' ? req.query.date : mexicoDate();
-  if (!Number.isInteger(groupId) || groupId < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Selecciona un grupo y una fecha válidos.' });
+  if (!Number.isInteger(groupId) || groupId < 1 || !validAttendanceDate(date)) return res.status(400).json({ error: 'Selecciona un grupo y una fecha válidos.' });
   const group = db.prepare('SELECT id,name FROM groups WHERE id=?').get(groupId);
   if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  if (isSchoolDay(date) && date <= mexicoDate()) seedAutomaticAbsences(groupId, date, date);
   const rows = db.prepare("SELECT s.id AS student_id,s.name,s.email,a.status,a.source,a.marked_at FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.group_id=? AND s.status='approved' ORDER BY s.name COLLATE NOCASE").all(date, groupId);
   res.json({ group, date, students: rows });
+});
+router.get('/api/teacher/attendance/summary', requireTeacher, (req, res) => {
+  const groupId = Number(req.query.groupId);
+  const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : '';
+  const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : '';
+  if (!Number.isInteger(groupId) || groupId < 1 || !validAttendanceDate(startDate) || !validAttendanceDate(endDate) || startDate > endDate) {
+    return res.status(400).json({ error: 'Selecciona un grupo y un periodo válidos.' });
+  }
+  const group = db.prepare('SELECT id,name FROM groups WHERE id=?').get(groupId);
+  if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  const span = (Date.parse(endDate+'T00:00:00Z')-Date.parse(startDate+'T00:00:00Z'))/86400000;
+  if (span > 370) return res.status(400).json({ error: 'El periodo no puede superar 371 días.' });
+  seedAutomaticAbsences(groupId, startDate, endDate);
+  const schoolDays = [];
+  for (let cursor=new Date(startDate+'T12:00:00Z'); cursor<=new Date((endDate < mexicoDate() ? endDate : mexicoDate())+'T12:00:00Z'); cursor.setUTCDate(cursor.getUTCDate()+1)) {
+    const date=cursor.toISOString().slice(0,10);
+    if (isSchoolDay(date)) schoolDays.push(date);
+  }
+  const students = db.prepare("SELECT s.id AS student_id,s.name,s.email, SUM(CASE WHEN a.status='present' THEN 1 ELSE 0 END) AS present, SUM(CASE WHEN a.status='late' THEN 1 ELSE 0 END) AS late, SUM(CASE WHEN a.status='absent' THEN 1 ELSE 0 END) AS absent FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.group_id=? AND a.attendance_date BETWEEN ? AND ? WHERE s.group_id=? AND s.status='approved' GROUP BY s.id ORDER BY s.name COLLATE NOCASE").all(groupId,startDate,endDate,groupId);
+  res.json({group,startDate,endDate,schoolDays:schoolDays.length,students});
 });
 router.put('/api/teacher/attendance', requireTeacher, (req, res) => {
   const groupId = Number(req.body.groupId);
