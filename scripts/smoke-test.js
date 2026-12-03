@@ -124,10 +124,39 @@ async function waitForServer() {
     assert(r.response.ok && r.data.length === 1, 'La entrega no aparece en el panel del profesor.');
     assert(Number(r.data[0].alumnoId) === Number(studentId), 'La entrega no quedó asociada al ID del alumno.');
 
+    const duplicateForm = new FormData();
+    duplicateForm.append('archivo', new Blob(['segundo archivo'], { type: 'text/plain' }), 'otro.txt');
+    r = await call('/api/entregas/' + token, { method: 'POST', cookie: studentCookie, formData: duplicateForm });
+    assert(r.response.status === 409, 'El alumno pudo enviar dos entregas activas.');
+
+    r = await call('/api/student/activities/' + token + '/cancel-submission', { method: 'POST', cookie: studentCookie });
+    assert(r.response.ok, 'El alumno no pudo cancelar su entrega.');
+
+    const retryForm = new FormData();
+    retryForm.append('archivo', new Blob(['archivo corregido'], { type: 'text/plain' }), 'corregido.txt');
+    r = await call('/api/entregas/' + token, { method: 'POST', cookie: studentCookie, formData: retryForm });
+    assert(r.response.ok, 'El alumno no pudo volver a enviar después de cancelar.');
+
+    r = await call('/api/admin/actividades/' + token + '/entregas', { cookie: teacherCookie });
+    assert(r.response.ok && r.data.length === 2 && r.data.some(item => item.estado === 'cancelada'), 'El historial no conservó la entrega cancelada.');
+
+    r = await call('/api/teacher/attendance', { cookie: teacherCookie });
+    assert(r.response.status === 400, 'El endpoint de asistencia aceptó parámetros incompletos.');
+    r = await call('/api/teacher/attendance?groupId=' + groupId, { cookie: teacherCookie });
+    assert(r.response.ok && r.data.students.some(item => Number(item.student_id) === Number(studentId) && item.status === 'present' && item.source === 'auto'), 'El inicio de sesión no registró asistencia automática.');
+
+    r = await call('/api/teacher/attendance', {
+      method: 'PUT', cookie: teacherCookie,
+      body: { groupId, date: r.data.date, records: [{ studentId, status: 'late' }] }
+    });
+    assert(r.response.ok, 'El profesor no pudo modificar manualmente la asistencia.');
+    r = await call('/api/teacher/attendance?groupId=' + groupId, { cookie: teacherCookie });
+    assert(r.response.ok && r.data.students.some(item => Number(item.student_id) === Number(studentId) && item.status === 'late' && item.source === 'manual'), 'No se guardó la modificación manual de asistencia.');
+
     r = await call('/api/auth/logout', { method: 'POST', cookie: studentCookie });
     assert(r.response.ok, 'No se pudo cerrar sesión.');
 
-    console.log('Prueba de humo correcta: profesor, grupo, invitación, aprobación, acceso de alumno y entrega.');
+    console.log('Prueba de humo correcta: autenticación, grupos, invitaciones, entrega única con cancelación/reintento y asistencia automática/manual.');
   } catch (error) {
     console.error(error.stack || error);
     console.error(serverOutput);
