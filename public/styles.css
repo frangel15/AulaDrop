@@ -683,3 +683,12 @@ input[aria-invalid="true"] {
 .attendance-summary-table td:not(:first-child) { font-variant-numeric:tabular-nums; font-weight:700; }
 .attendance-summary-table .attendance-absence { color:var(--red); }
 @media(max-width:600px){.teacher-nav{position:static}.teacher-nav a{font-size:12px}.attendance-row{align-items:flex-start;flex-direction:column}.attendance-row select{width:100%}.teacher-page{padding:0 14px}}
+
+
+/* Paginación de listados */
+.pagination { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; margin:18px 0 4px; padding-top:14px; border-top:1px solid var(--line); }
+.pagination-info { color:var(--muted); font-size:12px; margin-right:auto; }
+.pagination-number { color:var(--ink); font-size:13px; font-weight:700; padding:0 5px; white-space:nowrap; }
+.pagination button { min-width:104px; }
+.pagination button:disabled { opacity:.4; cursor:not-allowed; }
+@media(max-width:560px){ .pagination { justify-content:center; } .pagination-info { flex-basis:100%; text-align:center; margin:0 0 4px; } .pagination button { flex:1; min-width:0; } }
