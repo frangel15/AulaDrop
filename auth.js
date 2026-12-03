@@ -432,6 +432,17 @@ function seedAutomaticAbsences(groupId, startDate, endDate) {
     }
   }
 }
+function seedTodayAbsencesForAllGroups() {
+  const today = mexicoDate();
+  if (!isSchoolDay(today)) return;
+  const groups = db.prepare('SELECT id FROM groups WHERE active=1').all();
+  for (const group of groups) seedAutomaticAbsences(group.id, today, today);
+}
+// Se ejecuta al iniciar y periódicamente para registrar faltas aunque el profesor
+// no abra el módulo. Un login posterior reemplaza solo las faltas automáticas.
+seedTodayAbsencesForAllGroups();
+const attendanceSeedTimer = setInterval(seedTodayAbsencesForAllGroups, 60 * 1000);
+if (typeof attendanceSeedTimer.unref === 'function') attendanceSeedTimer.unref();
 router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
   const groupId = Number(req.query.groupId);
   const date = typeof req.query.date === 'string' ? req.query.date : mexicoDate();
