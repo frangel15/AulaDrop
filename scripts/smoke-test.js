@@ -70,6 +70,7 @@ async function waitForServer() {
     });
     assert(r.response.status === 201 && r.data.code, 'No se pudo generar invitación.');
     const code = r.data.code;
+    assert(/^[A-HJ-NP-Z2-9]{8}$/.test(code), 'El código nuevo no tiene exactamente 8 caracteres.');
 
     r = await call('/api/auth/register', {
       method: 'POST',
@@ -82,6 +83,18 @@ async function waitForServer() {
       body: { email: 'student@example.test', password: 'StudentPassword!123' }
     });
     assert(r.response.status === 403 && r.data.status === 'pending', 'Un alumno pendiente pudo entrar o no recibió el estado pendiente.');
+
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'student@example.test', password: 'WrongPassword!123' }
+    });
+    assert(r.response.status === 401 && r.data.field === 'password', 'No se identificó correctamente una contraseña incorrecta.');
+
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'missing@example.test', password: 'AnyPassword!123' }
+    });
+    assert(r.response.status === 404 && r.data.field === 'email', 'No se identificó correctamente un correo sin cuenta.');
 
     r = await call('/api/teacher/students?status=pending', { cookie: teacherCookie });
     assert(r.response.ok && r.data.length === 1, 'La solicitud pendiente no aparece en el panel del profesor.');
