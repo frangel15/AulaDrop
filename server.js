@@ -559,6 +559,15 @@ app.post(
                 });
             }
 
+            const previousSubmission = (activity.entregas || []).find(entrega =>
+                (Number(entrega.alumnoId) === Number(alumnoId) ||
+                 (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(nombreAlumno).toLowerCase())) &&
+                entrega.estado !== 'cancelada'
+            );
+            if (previousSubmission) {
+                return res.status(409).json({ error: 'Ya tienes una entrega activa. Cancélala si necesitas corregir tu archivo.' });
+            }
+
             if (!req.file) {
                 return res.status(400).json({
                     error: 'Selecciona un archivo.'
@@ -598,7 +607,8 @@ app.post(
                 archivo: filename,
                 nombreOriginal: req.file.originalname,
                 fecha: new Date().toISOString(),
-                version
+                version,
+                estado: 'activa'
             });
 
             saveActivities(activities);
@@ -622,6 +632,36 @@ app.post(
 );
 
 // ======================================
+// Consultar y cancelar la entrega activa del alumno.
+app.get('/api/student/activities/:token/submission', requireStudent, (req, res) => {
+    const activity = loadActivities().find(item => item.token === req.params.token);
+    if (!activity) return res.status(404).json({ error: 'Actividad no encontrada.' });
+    if (String(req.session.user.group || '').trim().toLowerCase() !== String(activity.grupo || '').trim().toLowerCase()) return res.status(403).json({ error: 'Esta actividad no pertenece a tu grupo.' });
+    const submission = (activity.entregas || []).find(entrega =>
+        (Number(entrega.alumnoId) === Number(req.session.user.id) ||
+         (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(req.session.user.name).toLowerCase())) &&
+        entrega.estado !== 'cancelada'
+    );
+    res.json({ submission: submission ? { nombreOriginal: submission.nombreOriginal || submission.archivo, fecha: submission.fecha, estado: submission.estado || 'activa' } : null, activa: !!activity.activa });
+});
+app.post('/api/student/activities/:token/cancel-submission', requireStudent, (req, res) => {
+    const activities = loadActivities();
+    const index = activities.findIndex(item => item.token === req.params.token);
+    if (index < 0) return res.status(404).json({ error: 'Actividad no encontrada.' });
+    const activity = activities[index];
+    if (String(req.session.user.group || '').trim().toLowerCase() !== String(activity.grupo || '').trim().toLowerCase()) return res.status(403).json({ error: 'Esta actividad no pertenece a tu grupo.' });
+    const submission = (activity.entregas || []).find(entrega =>
+        (Number(entrega.alumnoId) === Number(req.session.user.id) ||
+         (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(req.session.user.name).toLowerCase())) &&
+        entrega.estado !== 'cancelada'
+    );
+    if (!submission) return res.status(404).json({ error: 'No tienes una entrega activa que cancelar.' });
+    submission.estado = 'cancelada';
+    submission.fechaCancelacion = new Date().toISOString();
+    saveActivities(activities);
+    res.json({ mensaje: 'Entrega cancelada. Ya puedes enviar un archivo nuevo.' });
+});
+
 // MANEJO DE ERRORES
 // ======================================
 
