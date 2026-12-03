@@ -440,7 +440,7 @@ router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
   if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
   if (isSchoolDay(date) && date <= mexicoDate()) seedAutomaticAbsences(groupId, date, date);
   const rows = db.prepare("SELECT s.id AS student_id,s.name,s.email,a.status,a.source,a.marked_at FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.group_id=? AND s.status='approved' ORDER BY s.name COLLATE NOCASE").all(date, groupId);
-  res.json({ group, date, students: rows });
+  res.json({ group, date, schoolDay: isSchoolDay(date) && date <= mexicoDate(), students: rows });
 });
 router.get('/api/teacher/attendance/summary', requireTeacher, (req, res) => {
   const groupId = Number(req.query.groupId);
