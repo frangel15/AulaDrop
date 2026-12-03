@@ -402,7 +402,7 @@ router.get('/api/student/me', requireStudent, (req, res) => res.json({ user: pub
 router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
   const groupId = Number(req.query.groupId);
   const date = typeof req.query.date === 'string' ? req.query.date : mexicoDate();
-  if (!Number.isInteger(groupId) || groupId < 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: 'Selecciona un grupo y una fecha válidos.' });
+  if (!Number.isInteger(groupId) || groupId < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Selecciona un grupo y una fecha válidos.' });
   const group = db.prepare('SELECT id,name FROM groups WHERE id=?').get(groupId);
   if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
   const rows = db.prepare("SELECT s.id AS student_id,s.name,s.email,a.status,a.source,a.marked_at FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.group_id=? AND s.status='approved' ORDER BY s.name COLLATE NOCASE").all(date, groupId);
@@ -412,7 +412,7 @@ router.put('/api/teacher/attendance', requireTeacher, (req, res) => {
   const groupId = Number(req.body.groupId);
   const date = typeof req.body.date === 'string' ? req.body.date : '';
   const records = Array.isArray(req.body.records) ? req.body.records : [];
-  if (!Number.isInteger(groupId) || groupId < 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || records.length > 500) return res.status(400).json({ error: 'Datos de asistencia no válidos.' });
+  if (!Number.isInteger(groupId) || groupId < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || records.length > 500) return res.status(400).json({ error: 'Datos de asistencia no válidos.' });
   if (!db.prepare('SELECT id FROM groups WHERE id=?').get(groupId)) return res.status(404).json({ error: 'Grupo no encontrado.' });
   const allowed = new Set(['present','late','absent']);
   const upsert = db.prepare("INSERT INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) SELECT id,?,?,?,'manual',?,? FROM students WHERE id=? AND group_id=? AND status='approved' ON CONFLICT(student_id,attendance_date) DO UPDATE SET status=excluded.status,source='manual',updated_at=excluded.updated_at");
