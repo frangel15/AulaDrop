@@ -223,13 +223,16 @@ router.post('/api/auth/login', async (req, res) => {
   if (!validEmail(email) || !password || password.length > 200) return res.status(400).json({ error: 'Escribe un correo y contraseña válidos.' });
   try {
     const teacher = db.prepare('SELECT id,name,email,password_hash FROM teachers WHERE email = ?').get(email);
-    if (teacher && await verifyPassword(password, teacher.password_hash)) {
+    if (teacher) {
+      if (!await verifyPassword(password, teacher.password_hash)) return res.status(401).json({ error: 'La contraseña del profesor es incorrecta.', field: 'password' });
       const user = { id: teacher.id, name: teacher.name, email: teacher.email, role: 'teacher', status: 'approved' };
       await setSession(req, user);
       return res.json({ user: publicUser(user) });
     }
     const student = db.prepare('SELECT s.id,s.group_id,s.name,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
-    if (student && await verifyPassword(password, student.password_hash)) {
+    if (!student) return res.status(404).json({ error: 'No existe una cuenta registrada con ese correo. Revisa el correo o solicita tu registro al profesor.', field: 'email' });
+    if (!await verifyPassword(password, student.password_hash)) return res.status(401).json({ error: 'La contraseña es incorrecta. Verifica que esté escrita correctamente.', field: 'password' });
+    if (student) {
       if (student.status !== 'approved') {
         const message = student.status === 'pending' ? 'Tu solicitud está pendiente de aprobación del profesor.' : student.status === 'rejected' ? 'Tu solicitud no fue aprobada. Contacta al profesor.' : 'Tu cuenta está suspendida. Contacta al profesor.';
         return res.status(403).json({ error: message, status: student.status });
@@ -239,7 +242,6 @@ router.post('/api/auth/login', async (req, res) => {
       markLoginAttendance(student.id, student.group_id);
       return res.json({ user: publicUser(user) });
     }
-    res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'No se pudo iniciar sesión.' });
@@ -251,9 +253,11 @@ router.post('/api/auth/register', async (req, res) => {
   const email = cleanEmail(req.body.email);
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const code = typeof req.body.inviteCode === 'string' ? req.body.inviteCode.trim().toUpperCase().replace(/\s/g, '') : '';
-  if (name.length < 2 || name.length > 100 || !validEmail(email) || password.length < 10 || password.length > 200 || !/^[A-Z0-9-]{8,32}$/.test(code)) {
-    return res.status(400).json({ error: 'Revisa tu nombre, correo, contraseña (mínimo 10 caracteres) y código de invitación.' });
-  }
+  if (name.length < 2 || name.length > 100) return res.status(400).json({ error: 'Escribe tu nombre completo (entre 2 y 100 caracteres).' });
+  if (!validEmail(email)) return res.status(400).json({ error: 'Escribe un correo electrónico válido.' });
+  if (password.length < 10 || password.length > 200) return res.status(400).json({ error: 'La contraseña debe tener entre 10 y 200 caracteres.' });
+  // Se aceptan códigos nuevos de 8 caracteres y códigos hexadecimales antiguos de 32 para no invalidar invitaciones ya compartidas.
+  if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{32})$/.test(code)) return res.status(400).json({ error: 'El código debe tener 8 caracteres. Si recibiste uno anterior, pega el código completo de 32 caracteres.' });
   try {
     const codeHash = crypto.createHash('sha256').update(code).digest('hex');
     const invitation = db.prepare('SELECT i.id,i.group_id,i.expires_at,i.revoked_at,i.max_uses,i.uses,g.name AS group_name,g.active FROM invite_codes i JOIN groups g ON g.id=i.group_id WHERE i.code_hash = ?').get(codeHash);
@@ -332,7 +336,8 @@ router.post('/api/teacher/groups/:id/invitations', requireTeacher, (req, res) =>
   const maxUses = req.body.maxUses === null || req.body.maxUses === undefined || req.body.maxUses === '' ? null : Number(req.body.maxUses);
   const expiresDays = req.body.expiresDays === null || req.body.expiresDays === undefined || req.body.expiresDays === '' ? null : Number(req.body.expiresDays);
   if ((maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 500)) || (expiresDays !== null && (!Number.isInteger(expiresDays) || expiresDays < 1 || expiresDays > 365))) return res.status(400).json({ error: 'Límite de usos o vigencia no válidos.' });
-  const code = crypto.randomBytes(16).toString('hex').toUpperCase();
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = Array.from(crypto.randomBytes(8), byte => alphabet[byte & 31]).join('');
   const codeHash = crypto.createHash('sha256').update(code).digest('hex');
   const expiresAt = expiresDays === null ? null : new Date(Date.now() + expiresDays * 86400000).toISOString();
   const result = db.prepare('INSERT INTO invite_codes (group_id,code_hash,created_at,expires_at,max_uses) VALUES (?,?,?,?,?)').run(groupId, codeHash, new Date().toISOString(), expiresAt, maxUses);
