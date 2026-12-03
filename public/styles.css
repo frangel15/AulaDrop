@@ -663,3 +663,23 @@ input[aria-invalid="true"] {
     .teacher-stats { grid-template-columns: 1fr; }
     .panel-heading { flex-direction: column; }
 }
+
+
+/* Interfaces docentes independientes */
+.teacher-page { max-width: 1180px; }
+.teacher-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:18px; }
+.teacher-cards .card { min-height:170px; }
+.teacher-cards .card h2 { font-size:19px; }
+.teacher-nav { position:sticky; top:0; z-index:50; }
+.teacher-page .panel { margin-bottom:20px; }
+.attendance-row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:13px 4px; border-bottom:1px solid var(--line); }
+.attendance-person { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.attendance-person strong { overflow-wrap:anywhere; }
+.attendance-row select { width:min(220px,45%); }
+.table-scroll { overflow-x:auto; width:100%; }
+.attendance-summary-table { width:100%; border-collapse:collapse; min-width:480px; }
+.attendance-summary-table th,.attendance-summary-table td { padding:13px 12px; text-align:left; border-bottom:1px solid var(--line); }
+.attendance-summary-table th { background:#f5f8fd; color:var(--navy); font-size:13px; }
+.attendance-summary-table td:not(:first-child) { font-variant-numeric:tabular-nums; font-weight:700; }
+.attendance-summary-table .attendance-absence { color:var(--red); }
+@media(max-width:600px){.teacher-nav{position:static}.teacher-nav a{font-size:12px}.attendance-row{align-items:flex-start;flex-direction:column}.attendance-row select{width:100%}.teacher-page{padding:0 14px}}
