@@ -10,6 +10,7 @@ const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } 
 
 const app = express();
 const PORT = 3000;
+const uploadLocks = new Set();
 
 const STORAGE = path.join(__dirname, 'storage');
 const ACTIVITIES_FILE = path.join(STORAGE, 'actividades.json');
@@ -421,7 +422,9 @@ app.delete(
     '/api/admin/actividades/:token',
     requireTeacher,
     async (req, res) => {
-
+        const lockKey = req.params.token + ':' + req.session.user.id;
+        if (uploadLocks.has(lockKey)) return res.status(409).json({ error: 'Tu entrega se está procesando. Espera un momento.' });
+        uploadLocks.add(lockKey);
         try {
             const activities = loadActivities();
 
@@ -627,6 +630,8 @@ app.post(
             res.status(500).json({
                 error: 'No se pudo guardar el archivo.'
             });
+        } finally {
+            uploadLocks.delete(lockKey);
         }
     }
 );
