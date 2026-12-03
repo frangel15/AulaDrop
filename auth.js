@@ -420,13 +420,16 @@ function seedAutomaticAbsences(groupId, startDate, endDate) {
   const today = mexicoDate();
   const end = endDate > today ? today : endDate;
   if (startDate > end) return;
-  const students = db.prepare("SELECT id FROM students WHERE group_id=? AND status='approved'").all(groupId);
+  const students = db.prepare("SELECT id,created_at FROM students WHERE group_id=? AND status='approved'").all(groupId);
   const insert = db.prepare("INSERT OR IGNORE INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) VALUES (?,?,?,'absent','auto',?,?)");
   const now = new Date().toISOString();
   for (let cursor = new Date(startDate + 'T12:00:00Z'); cursor <= new Date(end + 'T12:00:00Z'); cursor.setUTCDate(cursor.getUTCDate()+1)) {
     const date = cursor.toISOString().slice(0,10);
     if (!isSchoolDay(date)) continue;
-    for (const student of students) insert.run(student.id, groupId, date, now, now);
+    for (const student of students) {
+      const joined = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(student.created_at));
+      if (date >= joined) insert.run(student.id, groupId, date, now, now);
+    }
   }
 }
 router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
