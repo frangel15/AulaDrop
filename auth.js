@@ -21,6 +21,8 @@ db.exec([
 'CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);',
 'CREATE INDEX IF NOT EXISTS idx_students_group ON students(group_id);',
 'CREATE INDEX IF NOT EXISTS idx_invite_group ON invite_codes(group_id);'
+'CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, group_id INTEGER NOT NULL REFERENCES groups(id), attendance_date TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN (\'present\',\'late\',\'absent\')), source TEXT NOT NULL DEFAULT \'auto\' CHECK(source IN (\'auto\',\'manual\')), marked_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(student_id,attendance_date));'
+'CREATE INDEX IF NOT EXISTS idx_attendance_group_date ON attendance(group_id,attendance_date);'
 ].join('\n'));
 
 
@@ -168,6 +170,13 @@ async function verifyPassword(password, encoded) {
     return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
   } catch { return false; }
 }
+function mexicoDate() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+function markLoginAttendance(studentId, groupId) {
+  const now = new Date().toISOString();
+  db.prepare("INSERT OR IGNORE INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) VALUES (?,?,?,'present','auto',?,?)").run(studentId, groupId, mexicoDate(), now, now);
+}
 function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, group: user.group || null };
 }
@@ -219,7 +228,7 @@ router.post('/api/auth/login', async (req, res) => {
       await setSession(req, user);
       return res.json({ user: publicUser(user) });
     }
-    const student = db.prepare('SELECT s.id,s.name,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
+    const student = db.prepare('SELECT s.id,s.group_id,s.name,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
     if (student && await verifyPassword(password, student.password_hash)) {
       if (student.status !== 'approved') {
         const message = student.status === 'pending' ? 'Tu solicitud está pendiente de aprobación del profesor.' : student.status === 'rejected' ? 'Tu solicitud no fue aprobada. Contacta al profesor.' : 'Tu cuenta está suspendida. Contacta al profesor.';
@@ -227,6 +236,7 @@ router.post('/api/auth/login', async (req, res) => {
       }
       const user = { id: student.id, name: student.name, email: student.email, role: 'student', status: student.status, group: student.group_name };
       await setSession(req, user);
+      markLoginAttendance(student.id, student.group_id);
       return res.json({ user: publicUser(user) });
     }
     res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
@@ -388,5 +398,39 @@ router.get('/api/student/activities', requireStudent, (req, res) => {
   res.json(result);
 });
 router.get('/api/student/me', requireStudent, (req, res) => res.json({ user: publicUser(req.session.user) }));
+
+router.get('/api/teacher/attendance', requireTeacher, (req, res) => {
+  const groupId = Number(req.query.groupId);
+  const date = typeof req.query.date === 'string' ? req.query.date : mexicoDate();
+  if (!Number.isInteger(groupId) || groupId < 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: 'Selecciona un grupo y una fecha válidos.' });
+  const group = db.prepare('SELECT id,name FROM groups WHERE id=?').get(groupId);
+  if (!group) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  const rows = db.prepare("SELECT s.id AS student_id,s.name,s.email,a.status,a.source,a.marked_at FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.attendance_date=? WHERE s.group_id=? AND s.status='approved' ORDER BY s.name COLLATE NOCASE").all(date, groupId);
+  res.json({ group, date, students: rows });
+});
+router.put('/api/teacher/attendance', requireTeacher, (req, res) => {
+  const groupId = Number(req.body.groupId);
+  const date = typeof req.body.date === 'string' ? req.body.date : '';
+  const records = Array.isArray(req.body.records) ? req.body.records : [];
+  if (!Number.isInteger(groupId) || groupId < 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || records.length > 500) return res.status(400).json({ error: 'Datos de asistencia no válidos.' });
+  if (!db.prepare('SELECT id FROM groups WHERE id=?').get(groupId)) return res.status(404).json({ error: 'Grupo no encontrado.' });
+  const allowed = new Set(['present','late','absent']);
+  const upsert = db.prepare("INSERT INTO attendance (student_id,group_id,attendance_date,status,source,marked_at,updated_at) SELECT id,?,?,?,'manual',?,? FROM students WHERE id=? AND group_id=? AND status='approved' ON CONFLICT(student_id,attendance_date) DO UPDATE SET status=excluded.status,source='manual',updated_at=excluded.updated_at");
+  const now = new Date().toISOString();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const record of records) {
+      const studentId = Number(record.studentId);
+      if (!Number.isInteger(studentId) || !allowed.has(record.status)) throw new Error('Hay un registro de asistencia no válido.');
+      upsert.run(groupId, date, record.status, now, now, studentId, groupId);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    return res.status(400).json({ error: error.message || 'No se pudo guardar la asistencia.' });
+  }
+  res.json({ mensaje: 'Asistencia guardada correctamente.', actualizados: records.length });
+});
+
 
 module.exports = { router, sessionMiddleware, requireTeacher, requireStudent };
