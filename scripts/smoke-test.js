@@ -166,6 +166,10 @@ async function waitForServer() {
     r = await call('/api/teacher/attendance?groupId=' + groupId, { cookie: teacherCookie });
     assert(r.response.ok && r.data.students.some(item => Number(item.student_id) === Number(studentId) && item.status === 'late' && item.source === 'manual'), 'No se guardó la modificación manual de asistencia.');
 
+    const periodStart = r.data.date.slice(0, 8) + '01';
+    r = await call('/api/teacher/attendance/summary?groupId=' + groupId + '&startDate=' + periodStart + '&endDate=' + r.data.date, { cookie: teacherCookie });
+    assert(r.response.ok && r.data.students.some(item => Number(item.student_id) === Number(studentId) && Number(item.late) === 1), 'El resumen del parcial no contabilizó el retardo.');
+
     r = await call('/api/auth/logout', { method: 'POST', cookie: studentCookie });
     assert(r.response.ok, 'No se pudo cerrar sesión.');
 
