@@ -25,6 +25,13 @@ db.exec([
 'CREATE INDEX IF NOT EXISTS idx_attendance_group_date ON attendance(group_id,attendance_date);'
 ].join('\n'));
 
+// Ampliación compatible del perfil de alumnos: no altera las cuentas existentes.
+const studentColumns = new Set(db.prepare('PRAGMA table_info(students)').all().map(column => column.name));
+for (const [column, definition] of [['first_name', "TEXT NOT NULL DEFAULT ''"], ['last_name', "TEXT NOT NULL DEFAULT ''"], ['second_last_name', "TEXT NOT NULL DEFAULT ''"], ['gender', 'TEXT']]) {
+  if (!studentColumns.has(column)) db.exec('ALTER TABLE students ADD COLUMN ' + column + ' ' + definition);
+}
+db.exec("UPDATE students SET first_name=name WHERE first_name='' AND last_name='' AND second_last_name=''");
+
 
 const legacyActivitiesPath = path.join(storage, 'actividades.json');
 if (fs.existsSync(legacyActivitiesPath)) {
@@ -143,11 +150,15 @@ function requireStudent(req, res, next) {
   if (!req.session.user || req.session.user.role !== 'student') {
     return res.status(401).json({ error: 'Inicia sesión con tu cuenta de alumno.' });
   }
-  const current = db.prepare('SELECT s.id,s.name,s.email,s.status,g.name AS group_name,g.active AS group_active FROM students s JOIN groups g ON g.id=s.group_id WHERE s.id=?').get(req.session.user.id);
+  const current = db.prepare('SELECT s.id,s.name,s.first_name,s.last_name,s.second_last_name,s.gender,s.email,s.status,g.name AS group_name,g.active AS group_active FROM students s JOIN groups g ON g.id=s.group_id WHERE s.id=?').get(req.session.user.id);
   if (!current || current.status !== 'approved' || !current.group_active) {
     return res.status(403).json({ error: 'Tu cuenta no está aprobada o fue suspendida. Contacta al profesor.' });
   }
   req.session.user.name = current.name;
+  req.session.user.first_name = current.first_name;
+  req.session.user.last_name = current.last_name;
+  req.session.user.second_last_name = current.second_last_name;
+  req.session.user.gender = current.gender;
   req.session.user.email = current.email;
   req.session.user.status = current.status;
   req.session.user.group = current.group_name;
@@ -181,7 +192,7 @@ function markLoginAttendance(studentId, groupId) {
     .run(studentId, groupId, mexicoDate(), now, now);
 }
 function publicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, group: user.group || null };
+  return { id: user.id, name: user.name, firstName: user.first_name || null, lastName: user.last_name || null, secondLastName: user.second_last_name || null, gender: user.gender || null, email: user.email, role: user.role, status: user.status, group: user.group || null };
 }
 function setSession(req, user) {
   return new Promise((resolve, reject) => {
@@ -232,7 +243,7 @@ router.post('/api/auth/login', async (req, res) => {
       await setSession(req, user);
       return res.json({ user: publicUser(user) });
     }
-    const student = db.prepare('SELECT s.id,s.group_id,s.name,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
+    const student = db.prepare('SELECT s.id,s.group_id,s.name,s.first_name,s.last_name,s.second_last_name,s.gender,s.email,s.password_hash,s.status,g.name AS group_name FROM students s JOIN groups g ON g.id=s.group_id WHERE s.email = ?').get(email);
     if (!student) return res.status(404).json({ error: 'No existe una cuenta registrada con ese correo. Revisa el correo o solicita tu registro al profesor.', field: 'email' });
     if (!await verifyPassword(password, student.password_hash)) return res.status(401).json({ error: 'La contraseña es incorrecta. Verifica que esté escrita correctamente.', field: 'password' });
     if (student) {
@@ -240,7 +251,7 @@ router.post('/api/auth/login', async (req, res) => {
         const message = student.status === 'pending' ? 'Tu solicitud está pendiente de aprobación del profesor.' : student.status === 'rejected' ? 'Tu solicitud no fue aprobada. Contacta al profesor.' : 'Tu cuenta está suspendida. Contacta al profesor.';
         return res.status(403).json({ error: message, status: student.status });
       }
-      const user = { id: student.id, name: student.name, email: student.email, role: 'student', status: student.status, group: student.group_name };
+      const user = { id: student.id, name: student.name, first_name: student.first_name, last_name: student.last_name, second_last_name: student.second_last_name, gender: student.gender, email: student.email, role: 'student', status: student.status, group: student.group_name };
       await setSession(req, user);
       markLoginAttendance(student.id, student.group_id);
       return res.json({ user: publicUser(user) });
@@ -252,11 +263,16 @@ router.post('/api/auth/login', async (req, res) => {
 });
 
 router.post('/api/auth/register', async (req, res) => {
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const firstName = typeof req.body.firstName === 'string' ? req.body.firstName.trim() : '';
+  const lastName = typeof req.body.lastName === 'string' ? req.body.lastName.trim() : '';
+  const secondLastName = typeof req.body.secondLastName === 'string' ? req.body.secondLastName.trim() : '';
+  const gender = typeof req.body.gender === 'string' ? req.body.gender : '';
+  const name = [firstName, lastName, secondLastName].filter(Boolean).join(' ');
   const email = cleanEmail(req.body.email);
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   const code = typeof req.body.inviteCode === 'string' ? req.body.inviteCode.trim().toUpperCase().replace(/\s/g, '') : '';
-  if (name.length < 2 || name.length > 100) return res.status(400).json({ error: 'Escribe tu nombre completo (entre 2 y 100 caracteres).' });
+  if (firstName.length < 2 || firstName.length > 60 || lastName.length < 2 || lastName.length > 60 || secondLastName.length > 60 || name.length > 180) return res.status(400).json({ error: 'Escribe nombre y apellido paterno. El apellido materno es opcional.' });
+  if (!['masculino','femenino','otro','prefiero-no-decirlo'].includes(gender)) return res.status(400).json({ error: 'Selecciona una opción de género.' });
   if (!validEmail(email)) return res.status(400).json({ error: 'Escribe un correo electrónico válido.' });
   if (password.length < 10 || password.length > 200) return res.status(400).json({ error: 'La contraseña debe tener entre 10 y 200 caracteres.' });
   // Se aceptan códigos nuevos de 8 caracteres y códigos hexadecimales antiguos de 32 para no invalidar invitaciones ya compartidas.
@@ -277,7 +293,7 @@ router.post('/api/auth/register', async (req, res) => {
         db.exec('ROLLBACK');
         return res.status(400).json({ error: 'El código ya no está disponible.' });
       }
-      db.prepare('INSERT INTO students (group_id,name,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(invitation.group_id, name, email, passwordHash, 'pending', now, now);
+      db.prepare('INSERT INTO students (group_id,name,first_name,last_name,second_last_name,gender,email,password_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(invitation.group_id, name, firstName, lastName, secondLastName, gender, email, passwordHash, 'pending', now, now);
       db.prepare('UPDATE invite_codes SET uses = uses + 1 WHERE id = ?').run(invitation.id);
       db.exec('COMMIT');
     } catch (error) {
@@ -356,7 +372,7 @@ router.patch('/api/teacher/invitations/:id/revoke', requireTeacher, (req, res) =
 });
 router.get('/api/teacher/students', requireTeacher, (req, res) => {
   const status = ['pending','approved','rejected','suspended'].includes(req.query.status) ? req.query.status : null;
-  const query = 'SELECT s.id,s.name,s.email,s.status,s.created_at,s.updated_at,g.name AS group_name,s.group_id FROM students s JOIN groups g ON g.id=s.group_id';
+  const query = 'SELECT s.id,s.name,s.first_name,s.last_name,s.second_last_name,s.gender,s.email,s.status,s.created_at,s.updated_at,g.name AS group_name,s.group_id FROM students s JOIN groups g ON g.id=s.group_id';
   const rows = status ? db.prepare(query + ' WHERE s.status=? ORDER BY s.created_at DESC').all(status) : db.prepare(query + ' ORDER BY s.created_at DESC').all();
   res.json(rows);
 });
