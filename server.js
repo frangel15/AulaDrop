@@ -6,9 +6,11 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const archiver = require('archiver');
+const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } = require('./auth');
 
 const app = express();
 const PORT = 3000;
+const uploadLocks = new Set();
 
 const STORAGE = path.join(__dirname, 'storage');
 const ACTIVITIES_FILE = path.join(STORAGE, 'actividades.json');
@@ -55,25 +57,6 @@ function cleanName(value) {
         .slice(0, 60) || 'Sin_nombre';
 }
 
-function isLocalRequest(req) {
-    const ip = req.socket.remoteAddress;
-
-    return [
-        '127.0.0.1',
-        '::1',
-        '::ffff:127.0.0.1'
-    ].includes(ip);
-}
-
-function requireLocal(req, res, next) {
-    if (!isLocalRequest(req)) {
-        return res.status(403).json({
-            error: 'Acceso exclusivo para el profesor desde la computadora del servidor.'
-        });
-    }
-
-    next();
-}
 
 function getNetworkAddresses() {
     const interfaces = os.networkInterfaces();
@@ -152,6 +135,8 @@ const upload = multer({
 // ======================================
 
 app.use(express.json());
+app.use(sessionMiddleware);
+app.use(authRouter);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ======================================
@@ -170,7 +155,7 @@ app.get('/api/status', (req, res) => {
 // ======================================
 
 // Consultar todas las actividades
-app.get('/api/admin/actividades', requireLocal, (req, res) => {
+app.get('/api/admin/actividades', requireTeacher, (req, res) => {
     const activities = loadActivities();
 
     const result = activities.map(activity => ({
@@ -188,7 +173,7 @@ app.get('/api/admin/actividades', requireLocal, (req, res) => {
 });
 
 // Crear actividad
-app.post('/api/actividades', requireLocal, (req, res) => {
+app.post('/api/actividades', requireTeacher, (req, res) => {
     const { grupo, nombre } = req.body;
 
     if (
@@ -240,7 +225,7 @@ app.post('/api/actividades', requireLocal, (req, res) => {
 
 app.patch(
     '/api/admin/actividades/:token/estado',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const { activa } = req.body;
@@ -281,7 +266,7 @@ app.patch(
 
 app.get(
     '/api/admin/actividades/:token/entregas',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -315,7 +300,7 @@ app.get(
 // Descargar un archivo individual
 app.get(
     '/api/admin/actividades/:token/archivo/:archivo',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -361,7 +346,7 @@ app.get(
 
 app.get(
     '/api/admin/actividades/:token/zip',
-    requireLocal,
+    requireTeacher,
     (req, res) => {
 
         const activity = loadActivities().find(
@@ -435,9 +420,11 @@ app.get(
 
 app.delete(
     '/api/admin/actividades/:token',
-    requireLocal,
+    requireTeacher,
     async (req, res) => {
-
+        const lockKey = req.params.token + ':' + req.session.user.id;
+        if (uploadLocks.has(lockKey)) return res.status(409).json({ error: 'Tu entrega se está procesando. Espera un momento.' });
+        uploadLocks.add(lockKey);
         try {
             const activities = loadActivities();
 
@@ -539,6 +526,7 @@ app.get('/api/actividades/:token', (req, res) => {
 
 app.post(
     '/api/entregas/:token',
+    requireStudent,
     upload.single('archivo'),
     async (req, res) => {
 
@@ -563,18 +551,24 @@ app.post(
                 });
             }
 
-            const nombreAlumno =
-                typeof req.body.nombre === 'string'
-                    ? req.body.nombre.trim()
-                    : '';
+            const nombreAlumno = req.session.user.name;
+            const alumnoId = req.session.user.id;
+            const grupoAlumno = String(req.session.user.group || '').trim().toLowerCase();
+            const grupoActividad = String(activity.grupo || '').trim().toLowerCase();
 
-            if (
-                !nombreAlumno ||
-                nombreAlumno.length > 100
-            ) {
-                return res.status(400).json({
-                    error: 'Escribe un nombre válido.'
+            if (!grupoAlumno || grupoAlumno !== grupoActividad) {
+                return res.status(403).json({
+                    error: 'Esta actividad no pertenece a tu grupo.'
                 });
+            }
+
+            const previousSubmission = (activity.entregas || []).find(entrega =>
+                (Number(entrega.alumnoId) === Number(alumnoId) ||
+                 (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(nombreAlumno).toLowerCase())) &&
+                entrega.estado !== 'cancelada'
+            );
+            if (previousSubmission) {
+                return res.status(409).json({ error: 'Ya tienes una entrega activa. Cancélala si necesitas corregir tu archivo.' });
             }
 
             if (!req.file) {
@@ -593,9 +587,9 @@ app.post(
             });
 
             // Cada envío recibe un nombre único; nunca reemplaza una versión anterior.
-            const claveAlumno = cleanName(nombreAlumno).toLowerCase();
             const version = (activity.entregas || []).filter(entrega =>
-                cleanName(entrega.alumno || 'Sin_nombre').toLowerCase() === claveAlumno
+                Number(entrega.alumnoId) === Number(alumnoId) ||
+                (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(nombreAlumno).toLowerCase())
             ).length + 1;
 
             const filename =
@@ -612,10 +606,12 @@ app.post(
 
             activities[index].entregas.push({
                 alumno: nombreAlumno,
+                alumnoId,
                 archivo: filename,
                 nombreOriginal: req.file.originalname,
                 fecha: new Date().toISOString(),
-                version
+                version,
+                estado: 'activa'
             });
 
             saveActivities(activities);
@@ -634,11 +630,43 @@ app.post(
             res.status(500).json({
                 error: 'No se pudo guardar el archivo.'
             });
+        } finally {
+            uploadLocks.delete(lockKey);
         }
     }
 );
 
 // ======================================
+// Consultar y cancelar la entrega activa del alumno.
+app.get('/api/student/activities/:token/submission', requireStudent, (req, res) => {
+    const activity = loadActivities().find(item => item.token === req.params.token);
+    if (!activity) return res.status(404).json({ error: 'Actividad no encontrada.' });
+    if (String(req.session.user.group || '').trim().toLowerCase() !== String(activity.grupo || '').trim().toLowerCase()) return res.status(403).json({ error: 'Esta actividad no pertenece a tu grupo.' });
+    const submission = (activity.entregas || []).find(entrega =>
+        (Number(entrega.alumnoId) === Number(req.session.user.id) ||
+         (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(req.session.user.name).toLowerCase())) &&
+        entrega.estado !== 'cancelada'
+    );
+    res.json({ submission: submission ? { nombreOriginal: submission.nombreOriginal || submission.archivo, fecha: submission.fecha, estado: submission.estado || 'activa' } : null, activa: !!activity.activa });
+});
+app.post('/api/student/activities/:token/cancel-submission', requireStudent, (req, res) => {
+    const activities = loadActivities();
+    const index = activities.findIndex(item => item.token === req.params.token);
+    if (index < 0) return res.status(404).json({ error: 'Actividad no encontrada.' });
+    const activity = activities[index];
+    if (String(req.session.user.group || '').trim().toLowerCase() !== String(activity.grupo || '').trim().toLowerCase()) return res.status(403).json({ error: 'Esta actividad no pertenece a tu grupo.' });
+    const submission = (activity.entregas || []).find(entrega =>
+        (Number(entrega.alumnoId) === Number(req.session.user.id) ||
+         (!entrega.alumnoId && cleanName(entrega.alumno || '').toLowerCase() === cleanName(req.session.user.name).toLowerCase())) &&
+        entrega.estado !== 'cancelada'
+    );
+    if (!submission) return res.status(404).json({ error: 'No tienes una entrega activa que cancelar.' });
+    submission.estado = 'cancelada';
+    submission.fechaCancelacion = new Date().toISOString();
+    saveActivities(activities);
+    res.json({ mensaje: 'Entrega cancelada. Ya puedes enviar un archivo nuevo.' });
+});
+
 // MANEJO DE ERRORES
 // ======================================
 

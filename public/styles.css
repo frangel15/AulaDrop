@@ -537,3 +537,181 @@ footer {
         padding: 18px
     }
 }
+select { width:100%; padding:13px 14px; border:1px solid #d7deea; border-radius:10px; font-size:15px; background:#fff; color:var(--ink); }
+select:focus { outline:3px solid rgba(40,105,216,.13); border-color:var(--blue); }
+
+
+/* Formularios: errores visibles y accesibles */
+.form-alert {
+    display: block;
+    margin: 14px 0;
+    padding: 13px 15px;
+    border: 1px solid #f0b8bd;
+    border-left: 5px solid var(--red);
+    border-radius: 11px;
+    background: #fff1f2;
+    color: #922b36;
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 650;
+}
+.form-alert[hidden] { display: none; }
+.form-alert.success-alert {
+    border-color: #b8e6ca;
+    border-left-color: var(--green);
+    background: #effaf4;
+    color: #176c48;
+}
+input[aria-invalid="true"] {
+    border-color: var(--red);
+    background: #fff8f8;
+}
+.field-help {
+    margin: 6px 0 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* Panel docente organizado en secciones */
+.teacher-layout {
+    max-width: 1240px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+}
+.teacher-heading,
+.teacher-stats,
+.teacher-panel--wide { grid-column: 1 / -1; }
+.teacher-heading { margin-bottom: 0; }
+.teacher-stats { margin-bottom: 0; }
+.teacher-panel {
+    min-width: 0;
+    margin: 0;
+    padding: 24px;
+}
+.teacher-panel h2 { margin: 0 0 8px; }
+.section-kicker {
+    display: block;
+    margin-bottom: 7px;
+    color: var(--blue);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.1px;
+}
+.panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 18px;
+    margin-bottom: 16px;
+}
+.panel-heading p { margin: 5px 0 0; }
+.teacher-form-toggle {
+    margin: 14px 0 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #f8faff;
+}
+.teacher-form-toggle summary {
+    color: var(--blue);
+    font-weight: 750;
+    cursor: pointer;
+}
+.teacher-form-toggle form { margin-top: 12px; }
+.teacher-nav { flex-wrap: wrap; align-items: center; }
+.teacher-nav a { padding: 9px 11px; font-size: 13px; }
+.teacher-nav a[href^="#"] { background: #f5f7fb; }
+.teacher-nav a[href^="#"]:hover { background: #edf3ff; }
+.teacher-layout .activity { background: #fbfcff; }
+.teacher-layout .stats .stat { min-width: 0; }
+#groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+#groups .activity { margin: 0; }
+#attendanceRoster {
+    text-align: left;
+    padding: 12px 0;
+}
+.invite-code-box {
+    border-color: #b8d0fa;
+    background: #f2f6ff;
+}
+.invite-code-box strong {
+    font-size: 22px;
+    letter-spacing: 2px;
+    color: var(--navy);
+    overflow-wrap: anywhere;
+}
+.student-layout { max-width: 900px; }
+.student-nav { justify-content: flex-end; }
+@media (max-width: 760px) {
+    .teacher-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .teacher-heading,
+    .teacher-stats,
+    .teacher-panel--wide { grid-column: 1; }
+    .teacher-panel { padding: 18px; }
+    .teacher-nav { gap: 4px; }
+    .teacher-nav a { padding: 8px 9px; }
+    .teacher-nav #logout { margin-left: 0 !important; }
+}
+@media (max-width: 480px) {
+    .teacher-stats { grid-template-columns: 1fr; }
+    .panel-heading { flex-direction: column; }
+}
+
+
+/* Interfaces docentes independientes */
+.teacher-page { max-width: 1180px; }
+.teacher-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:18px; }
+.teacher-cards .card { min-height:170px; }
+.teacher-cards .card h2 { font-size:19px; }
+.teacher-nav { position:sticky; top:0; z-index:50; }
+.teacher-page .panel { margin-bottom:20px; }
+.attendance-row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:13px 4px; border-bottom:1px solid var(--line); }
+.attendance-person { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.attendance-person strong { overflow-wrap:anywhere; }
+.attendance-row select { width:min(220px,45%); }
+.table-scroll { overflow-x:auto; width:100%; }
+.attendance-summary-table { width:100%; border-collapse:collapse; min-width:480px; }
+.attendance-summary-table th,.attendance-summary-table td { padding:13px 12px; text-align:left; border-bottom:1px solid var(--line); }
+.attendance-summary-table th { background:#f5f8fd; color:var(--navy); font-size:13px; }
+.attendance-summary-table td:not(:first-child) { font-variant-numeric:tabular-nums; font-weight:700; }
+.attendance-summary-table .attendance-absence { color:var(--red); }
+@media(max-width:600px){.teacher-nav{position:static}.teacher-nav a{font-size:12px}.attendance-row{align-items:flex-start;flex-direction:column}.attendance-row select{width:100%}.teacher-page{padding:0 14px}}
+
+
+/* Paginación de listados */
+.pagination { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; margin:18px 0 4px; padding-top:14px; border-top:1px solid var(--line); }
+.pagination-info { color:var(--muted); font-size:12px; margin-right:auto; }
+.pagination-number { color:var(--ink); font-size:13px; font-weight:700; padding:0 5px; white-space:nowrap; }
+.pagination button { min-width:104px; }
+.pagination button:disabled { opacity:.4; cursor:not-allowed; }
+@media(max-width:560px){ .pagination { justify-content:center; } .pagination-info { flex-basis:100%; text-align:center; margin:0 0 4px; } .pagination button { flex:1; min-width:0; } }
+
+
+/* Acciones de acceso para alumnos: botones grandes y fáciles de identificar */
+.auth-register-button,.auth-back-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:54px;margin-top:16px;padding:14px 18px;border-radius:13px;text-align:center;text-decoration:none;font-size:16px;font-weight:850;letter-spacing:.1px;box-shadow:0 5px 0 rgba(0,0,0,.13);transition:transform .15s,filter .15s;}
+.auth-register-button{background:#f59e0b;color:#172033;border:2px solid #d97706;}
+.auth-back-button{background:#e8f1ff;color:#174a9c;border:2px solid #8db5f4;}
+.auth-register-button:hover,.auth-back-button:hover,.auth-create-button:hover{filter:brightness(1.04);transform:translateY(-2px);}
+.auth-create-button{background:#087f5b;color:#fff;border:2px solid #066747;min-height:56px;font-size:17px;box-shadow:0 5px 0 #055239;}
+.auth-create-button:focus-visible,.auth-register-button:focus-visible,.auth-back-button:focus-visible{outline:4px solid #fbbf24;outline-offset:3px;}
+
+/* Estado de entrega visible para alumnos */
+.student-activity-card { border:2px solid transparent; border-radius:16px; padding:18px; margin:14px 0; }
+.student-activity-card.is-submitted { background:#eaf8ef; border-color:#159653; }
+.student-activity-card.is-pending { background:#fff0ef; border-color:#d9363e; }
+.student-activity-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.student-activity-head h3 { margin:0; }
+.student-status { display:inline-flex; align-items:center; border-radius:999px; padding:8px 12px; font-size:12px; font-weight:900; letter-spacing:.45px; white-space:nowrap; }
+.status-submitted { background:#087a43; color:#fff; }
+.status-pending { background:#b4232d; color:#fff; }
+.student-delivery-detail { margin:10px 0; color:#145b37; font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+.student-open-submitted { display:inline-flex; justify-content:center; align-items:center; background:#087a43; color:#fff; border:2px solid #066438; border-radius:10px; padding:11px 16px; font-weight:800; text-decoration:none; }
+.student-open-submitted:hover { background:#066438; }
+@media(max-width:560px){.student-activity-card{padding:15px}.student-activity-head{flex-direction:column;gap:9px}}
