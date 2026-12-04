@@ -74,7 +74,7 @@ async function waitForServer() {
 
     r = await call('/api/auth/register', {
       method: 'POST',
-      body: { name: 'Alumno de prueba', email: 'student@example.test', password: 'StudentPassword!123', inviteCode: code }
+      body: { firstName: 'Alumno', lastName: 'De prueba', secondLastName: 'Escolar', gender: 'masculino', email: 'student@example.test', password: 'StudentPassword!123', inviteCode: code }
     });
     assert(r.response.status === 201, 'No se pudo registrar al alumno: ' + JSON.stringify(r.data));
 
@@ -98,6 +98,7 @@ async function waitForServer() {
 
     r = await call('/api/teacher/students?status=pending', { cookie: teacherCookie });
     assert(r.response.ok && r.data.length === 1, 'La solicitud pendiente no aparece en el panel del profesor.');
+    assert(r.data[0].name === 'Alumno De prueba Escolar' && r.data[0].gender === 'masculino', 'No se guardaron correctamente los apellidos y el género del alumno.');
     const studentId = r.data[0].id;
 
     r = await call('/api/teacher/students/' + studentId, {
