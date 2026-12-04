@@ -701,3 +701,17 @@ input[aria-invalid="true"] {
 .auth-register-button:hover,.auth-back-button:hover,.auth-create-button:hover{filter:brightness(1.04);transform:translateY(-2px);}
 .auth-create-button{background:#087f5b;color:#fff;border:2px solid #066747;min-height:56px;font-size:17px;box-shadow:0 5px 0 #055239;}
 .auth-create-button:focus-visible,.auth-register-button:focus-visible,.auth-back-button:focus-visible{outline:4px solid #fbbf24;outline-offset:3px;}
+
+/* Estado de entrega visible para alumnos */
+.student-activity-card { border:2px solid transparent; border-radius:16px; padding:18px; margin:14px 0; }
+.student-activity-card.is-submitted { background:#eaf8ef; border-color:#159653; }
+.student-activity-card.is-pending { background:#fff0ef; border-color:#d9363e; }
+.student-activity-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.student-activity-head h3 { margin:0; }
+.student-status { display:inline-flex; align-items:center; border-radius:999px; padding:8px 12px; font-size:12px; font-weight:900; letter-spacing:.45px; white-space:nowrap; }
+.status-submitted { background:#087a43; color:#fff; }
+.status-pending { background:#b4232d; color:#fff; }
+.student-delivery-detail { margin:10px 0; color:#145b37; font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+.student-open-submitted { display:inline-flex; justify-content:center; align-items:center; background:#087a43; color:#fff; border:2px solid #066438; border-radius:10px; padding:11px 16px; font-weight:800; text-decoration:none; }
+.student-open-submitted:hover { background:#066438; }
+@media(max-width:560px){.student-activity-card{padding:15px}.student-activity-head{flex-direction:column;gap:9px}}
