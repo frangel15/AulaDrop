@@ -125,6 +125,8 @@ async function waitForServer() {
 
     r = await call('/api/student/activities', { cookie: studentCookie });
     assert(r.response.ok && r.data.some(item => item.token === token), 'La actividad del grupo no aparece al alumno.');
+    const activityBeforeDelivery = r.data.find(item => item.token === token);
+    assert(activityBeforeDelivery && activityBeforeDelivery.entregada === false, 'La actividad nueva debe aparecer como pendiente de entrega.');
 
     r = await call('/api/admin/actividades', { cookie: studentCookie });
     assert(r.response.status === 401, 'El alumno pudo consultar el panel administrativo.');
@@ -136,6 +138,8 @@ async function waitForServer() {
 
     r = await call('/api/admin/actividades/' + token + '/entregas', { cookie: teacherCookie });
     assert(r.response.ok && r.data.length === 1, 'La entrega no aparece en el panel del profesor.');
+    r = await call('/api/student/activities', { cookie: studentCookie });
+    assert(r.response.ok && r.data.find(item => item.token === token)?.entregada === true, 'La actividad no cambió a entregada después de enviar el archivo.');
     assert(Number(r.data[0].alumnoId) === Number(studentId), 'La entrega no quedó asociada al ID del alumno.');
 
     const duplicateForm = new FormData();
