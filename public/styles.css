@@ -692,3 +692,12 @@ input[aria-invalid="true"] {
 .pagination button { min-width:104px; }
 .pagination button:disabled { opacity:.4; cursor:not-allowed; }
 @media(max-width:560px){ .pagination { justify-content:center; } .pagination-info { flex-basis:100%; text-align:center; margin:0 0 4px; } .pagination button { flex:1; min-width:0; } }
+
+
+/* Acciones de acceso para alumnos: botones grandes y fáciles de identificar */
+.auth-register-button,.auth-back-button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:54px;margin-top:16px;padding:14px 18px;border-radius:13px;text-align:center;text-decoration:none;font-size:16px;font-weight:850;letter-spacing:.1px;box-shadow:0 5px 0 rgba(0,0,0,.13);transition:transform .15s,filter .15s;}
+.auth-register-button{background:#f59e0b;color:#172033;border:2px solid #d97706;}
+.auth-back-button{background:#e8f1ff;color:#174a9c;border:2px solid #8db5f4;}
+.auth-register-button:hover,.auth-back-button:hover,.auth-create-button:hover{filter:brightness(1.04);transform:translateY(-2px);}
+.auth-create-button{background:#087f5b;color:#fff;border:2px solid #066747;min-height:56px;font-size:17px;box-shadow:0 5px 0 #055239;}
+.auth-create-button:focus-visible,.auth-register-button:focus-visible,.auth-back-button:focus-visible{outline:4px solid #fbbf24;outline-offset:3px;}
