@@ -54,7 +54,7 @@
     <footer>AulaDrop · Sistema local de recepción de actividades escolares</footer>
     <script>
     fetch('/api/auth/status').then(r=>r.json()).then(data=>{
-        if(data.authenticated && data.user && data.user.role==='student') location.replace('/alumno.html');
+        if(data.authenticated && data.user) location.replace(data.user.role==='student'?'/alumno.html':'/profesor.html');
     }).catch(()=>{});
     </script>
 </body>
