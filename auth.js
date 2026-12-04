@@ -417,8 +417,25 @@ router.get('/api/student/activities', requireStudent, (req, res) => {
   let activities = [];
   try { activities = JSON.parse(fs.readFileSync(path.join(storage, 'actividades.json'), 'utf8')); } catch {}
   const group = req.session.user.group;
+  const studentId = Number(req.session.user.id);
+  const studentName = String(req.session.user.name || '');
   const result = activities.filter(item => item.activa && String(item.grupo).trim().toLowerCase() === String(group).trim().toLowerCase())
-    .map(item => ({ token: item.token, nombre: item.nombre, grupo: item.grupo, fechaCreacion: item.fechaCreacion }));
+    .map(item => {
+      const submission = (item.entregas || []).find(delivery =>
+        (Number(delivery.alumnoId) === studentId ||
+          (!delivery.alumnoId && String(delivery.alumno || '').trim().toLowerCase() === studentName.trim().toLowerCase())) &&
+        delivery.estado !== 'cancelada'
+      );
+      return {
+        token: item.token,
+        nombre: item.nombre,
+        grupo: item.grupo,
+        fechaCreacion: item.fechaCreacion,
+        entregada: !!submission,
+        fechaEntrega: submission ? submission.fecha : null,
+        archivoEntregado: submission ? (submission.nombreOriginal || submission.archivo) : null
+      };
+    });
   res.json(result);
 });
 router.get('/api/student/me', requireStudent, (req, res) => res.json({ user: publicUser(req.session.user) }));
