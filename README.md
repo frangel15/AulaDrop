@@ -63,3 +63,13 @@ npm test
 ```
 
 Este comando comprueba la sintaxis del servidor y del módulo de autenticación.
+
+
+## Módulo de exámenes
+- El panel docente se encuentra en `http://localhost:3000/examenes.html`.
+- Los exámenes se importan desde plantillas `.xlsx` con columnas Pregunta, Tipo, Opción A-D y Correcta.
+- Un examen puede asignarse a varios grupos y se guarda inicialmente como borrador.
+- Los alumnos aprobados lo consultan desde su panel y se identifican mediante su cuenta de AulaDrop.
+- Los intentos y resultados se guardan en tablas independientes de SQLite; no se mezclan con las actividades ni se altera `storage/actividades.json`.
+- El primer corte exporta resultados en CSV compatible con Excel. El envío automático al cambiar de pestaña depende de que el navegador conserve la conexión; el servidor valida el intento y bloquea la IP durante 30 minutos después de un envío.
+- Los exámenes con intentos no se pueden editar para preservar la integridad de las calificaciones.
