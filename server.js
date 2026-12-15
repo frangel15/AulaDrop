@@ -5,8 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
-const archiverModule = require('archiver');
-const archiver = archiverModule.default || archiverModule;
+const { ZipArchive } = require('archiver');
 const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } = require('./auth');
 const examsRouter = require('./exams');
 
@@ -386,7 +385,7 @@ app.get(
             `attachment; filename="${cleanName(activity.nombre)}.zip"`
         );
 
-        const archive = archiver('zip', {
+        const archive = new ZipArchive({
             zlib: { level: 9 }
         });
 
