@@ -51,6 +51,14 @@ async function waitForServer() {
     });
     assert(r.response.status === 201, 'No se pudo configurar el profesor: ' + JSON.stringify(r.data));
     const teacherCookie = r.cookie;
+
+    const templateResponse = await fetch(base + '/api/teacher/exams/template', { headers: { Cookie: teacherCookie } });
+    assert(templateResponse.ok && (templateResponse.headers.get('content-type') || '').includes('spreadsheetml'), 'No se pudo descargar la plantilla Excel.');
+    const templateForm = new FormData();
+    templateForm.append('file', await templateResponse.blob(), 'plantilla.xlsx');
+    const previewResponse = await fetch(base + '/api/teacher/exams/preview', { method: 'POST', headers: { Cookie: teacherCookie }, body: templateForm });
+    const previewData = await previewResponse.json();
+    assert(previewResponse.ok && previewData.questions?.length === 2 && previewData.questions[1].type === 'true_false', 'No se pudo importar y validar la plantilla XLSX generada.');
     assert(teacherCookie, 'No se generó cookie de sesión del profesor.');
 
     r = await call('/api/teacher/groups', { cookie: teacherCookie });
