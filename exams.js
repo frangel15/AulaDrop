@@ -1,6 +1,7 @@
 'use strict';
-const express=require('express'),multer=require('multer'),path=require('path'),crypto=require('crypto'),zlib=require('zlib'),archiver=require('archiver'),{DatabaseSync}=require('node:sqlite');
+const express=require('express'),multer=require('multer'),path=require('path'),crypto=require('crypto'),zlib=require('zlib'),archiverModule=require('archiver'),{DatabaseSync}=require('node:sqlite');
 const {requireTeacher,requireStudent}=require('./auth');
+const archiver=archiverModule.default||archiverModule;
 const router=express.Router();
 const db=new DatabaseSync(path.join(__dirname,'storage','auladrop.sqlite'));
 db.exec("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;");
