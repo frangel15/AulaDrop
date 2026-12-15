@@ -5,7 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
-const archiver = require('archiver');
+const archiverModule = require('archiver');
+const archiver = archiverModule.default || archiverModule;
 const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } = require('./auth');
 const examsRouter = require('./exams');
 
