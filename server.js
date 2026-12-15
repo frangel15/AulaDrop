@@ -531,7 +531,9 @@ app.post(
     requireStudent,
     upload.single('archivo'),
     async (req, res) => {
-
+        const lockKey = req.params.token + ':' + req.session.user.id;
+        if (uploadLocks.has(lockKey)) return res.status(409).json({ error: 'Tu entrega se está procesando. Espera un momento.' });
+        uploadLocks.add(lockKey);
         try {
             const activities = loadActivities();
 
