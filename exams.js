@@ -31,6 +31,20 @@ router.delete('/api/teacher/exams/:id',requireTeacher,(q,s)=>{let r=db.prepare('
 router.get('/api/teacher/exams/:id/results',requireTeacher,(q,s)=>{let id=Number(q.params.id),exam=db.prepare('SELECT id,title FROM exams WHERE id=?').get(id);if(!exam)return s.status(404).json({error:'Examen no encontrado.'});let results=db.prepare('SELECT a.*,s.name,g.name group_name FROM exam_attempts a JOIN students s ON s.id=a.student_id JOIN groups g ON g.id=a.group_id WHERE a.exam_id=? ORDER BY s.name COLLATE NOCASE').all(id).map(x=>({...x,answers:JSON.parse(x.answers)}));s.json({exam,results});});
 function xmlSafe(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
 function excelColumn(n){let out='';while(n>0){let r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
+
+router.get('/api/teacher/exams/template',requireTeacher,(q,s)=>{
+ const values=[['Pregunta','Tipo','Opción A','Opción B','Opción C','Opción D','Correcta'],['¿Cuál es la respuesta correcta?','opcion_multiple','Opción A','Opción B','','','A'],['El teclado es un dispositivo de entrada.','verdadero_falso','','','','','V']];
+ const rows=values.map((row,ri)=>'<row r="'+(ri+1)+'">'+row.map((v,ci)=>{let ref=excelColumn(ci+1)+(ri+1);return '<c r="'+ref+'" t="inlineStr"><is><t>'+xmlSafe(v)+'</t></is></c>';}).join('')+'</row>').join('');
+ const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+rows+'</sheetData></worksheet>';
+ s.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');s.setHeader('Content-Disposition','attachment; filename="plantilla-examenes.xlsx"');
+ const zip=archiver('zip',{zlib:{level:9}});zip.on('error',err=>s.destroy(err));zip.pipe(s);
+ zip.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',{name:'[Content_Types].xml'});
+ zip.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',{name:'_rels/.rels'});
+ zip.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Plantilla" sheetId="1" r:id="rId1"/></sheets></workbook>',{name:'xl/workbook.xml'});
+ zip.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',{name:'xl/_rels/workbook.xml.rels'});
+ zip.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+sheet,{name:'xl/worksheets/sheet1.xml'});zip.finalize();
+});
+
 router.get('/api/teacher/exams/:id/export',requireTeacher,(q,s)=>{
  let id=Number(q.params.id),e=db.prepare('SELECT title,slug FROM exams WHERE id=?').get(id);
  if(!e)return s.status(404).json({error:'Examen no encontrado.'});
