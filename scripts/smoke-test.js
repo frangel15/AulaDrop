@@ -147,6 +147,8 @@ async function waitForServer() {
     const examId = r.data.find(item => item.slug === examSlug).id;
     r = await call('/api/teacher/exams/' + examId + '/results', { cookie: teacherCookie });
     assert(r.response.ok && r.data.results.length === 1 && r.data.results[0].score === examScore, 'El profesor no puede consultar los resultados.');
+    r = await call('/api/teacher/exams/' + examId + '/export', { cookie: teacherCookie });
+    assert(r.response.ok && (r.response.headers.get('content-type') || '').includes('spreadsheetml'), 'No se pudo exportar el resultado como archivo Excel.');
     r = await call('/api/teacher/exams', {
       method: 'POST', cookie: teacherCookie,
       body: { title: 'Segundo examen', groupIds: [groupId],
