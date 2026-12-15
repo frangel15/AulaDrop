@@ -1,7 +1,7 @@
 name: Validación de AulaDrop
 on:
   push:
-    branches: [main, feature/registro-alumnos]
+    branches: [main, feature/registro-alumnos, feature/examenes-auladrop]
   pull_request:
     branches: [main]
 jobs:
