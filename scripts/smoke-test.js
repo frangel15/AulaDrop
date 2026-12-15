@@ -115,6 +115,55 @@ async function waitForServer() {
     assert(r.response.ok && r.data.user.role === 'student', 'El alumno aprobado no pudo iniciar sesión.');
     const studentCookie = r.cookie;
 
+    r = await call('/api/teacher/exams', {
+      method: 'POST', cookie: teacherCookie,
+      body: { title: 'Evaluación de prueba', description: 'Prueba de CI', groupIds: [groupId],
+        questions: [
+          { question: '¿Cuánto es 2 + 2?', type: 'multiple_choice', options: ['4', '3'], correct: 'A' },
+          { question: 'El agua moja.', type: 'true_false', options: ['Verdadero', 'Falso'], correct: 'A' }
+        ]
+      }
+    });
+    assert(r.response.status === 201, 'No se pudo crear un examen: ' + JSON.stringify(r.data));
+    const examSlug = r.data.exam?.slug || r.data.slug;
+    assert(examSlug, 'No se generó un enlace para el examen.');
+    r = await call('/api/teacher/exams', { cookie: teacherCookie });
+    assert(r.response.ok && r.data.some(item => item.slug === examSlug), 'El examen no aparece en el panel docente.');
+    r = await call('/api/teacher/exams/' + (r.data.find(item => item.slug === examSlug).id) + '/status', {
+      method: 'PATCH', cookie: teacherCookie, body: { active: true }
+    });
+    assert(r.response.ok, 'No se pudo publicar el examen.');
+    r = await call('/api/student/exams', { cookie: studentCookie });
+    assert(r.response.ok && r.data.some(item => item.slug === examSlug), 'El examen no aparece al alumno del grupo asignado.');
+    r = await call('/api/student/exams/' + examSlug, { cookie: studentCookie });
+    assert(r.response.ok && r.data.questions.length === 2, 'El alumno no pudo abrir el examen.');
+    assert(!Object.hasOwn(r.data.questions[0], 'correct'), 'La respuesta correcta quedó expuesta al navegador del alumno.');
+    r = await call('/api/student/exams/' + examSlug + '/submit', {
+      method: 'POST', cookie: studentCookie, body: { answers: [0, 0] }
+    });
+    assert(r.response.ok && r.data.score === 10, 'La calificación automática no calculó 10/10.');
+    const examScore = r.data.score;
+    r = await call('/api/teacher/exams', { cookie: teacherCookie });
+    const examId = r.data.find(item => item.slug === examSlug).id;
+    r = await call('/api/teacher/exams/' + examId + '/results', { cookie: teacherCookie });
+    assert(r.response.ok && r.data.results.length === 1 && r.data.results[0].score === examScore, 'El profesor no puede consultar los resultados.');
+    r = await call('/api/teacher/exams', {
+      method: 'POST', cookie: teacherCookie,
+      body: { title: 'Segundo examen', groupIds: [groupId],
+        questions: [{ question: 'Pregunta', type: 'multiple_choice', options: ['Sí', 'No'], correct: 'A' }]
+      }
+    });
+    assert(r.response.status === 201, 'No se pudo crear el segundo examen.');
+    const secondSlug = r.data.exam?.slug || r.data.slug;
+    r = await call('/api/teacher/exams', { cookie: teacherCookie });
+    const secondId = r.data.find(item => item.slug === secondSlug).id;
+    r = await call('/api/teacher/exams/' + secondId + '/status', {
+      method: 'PATCH', cookie: teacherCookie, body: { active: true }
+    });
+    assert(r.response.ok, 'No se pudo publicar el segundo examen.');
+    r = await call('/api/student/exams/' + secondSlug, { cookie: studentCookie });
+    assert(r.response.status === 429, 'No se aplicó el bloqueo de 30 minutos por IP.');
+
     r = await call('/api/actividades', {
       method: 'POST',
       cookie: teacherCookie,
@@ -140,6 +189,7 @@ async function waitForServer() {
     assert(r.response.ok && r.data.length === 1, 'La entrega no aparece en el panel del profesor.');
     r = await call('/api/student/activities', { cookie: studentCookie });
     assert(r.response.ok && r.data.find(item => item.token === token)?.entregada === true, 'La actividad no cambió a entregada después de enviar el archivo.');
+    r = await call('/api/admin/actividades/' + token + '/entregas', { cookie: teacherCookie });
     assert(Number(r.data[0].alumnoId) === Number(studentId), 'La entrega no quedó asociada al ID del alumno.');
 
     const duplicateForm = new FormData();
