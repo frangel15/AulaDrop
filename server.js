@@ -7,6 +7,7 @@ const os = require('os');
 const crypto = require('crypto');
 const archiver = require('archiver');
 const { router: authRouter, sessionMiddleware, requireTeacher, requireStudent } = require('./auth');
+const examsRouter = require('./exams');
 
 const app = express();
 const PORT = 3000;
@@ -137,6 +138,7 @@ const upload = multer({
 app.use(express.json());
 app.use(sessionMiddleware);
 app.use(authRouter);
+app.use(examsRouter);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ======================================
